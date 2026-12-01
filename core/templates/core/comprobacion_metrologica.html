@@ -362,9 +362,6 @@
             <button onclick="agregarFila()" class="btn-primary">
                 <i class="fas fa-plus mr-2"></i>Agregar Punto
             </button>
-            <button onclick="cargarDatosCalibracion()" class="btn-primary">
-                <i class="fas fa-file-import mr-2"></i>Importar de Última Calibración
-            </button>
         </div>
     </div>
 
@@ -453,7 +450,9 @@
 <script nonce="{{ csp_nonce }}">
 let comprobacionId = {% if comprobacion_id %}{{ comprobacion_id }}{% else %}null{% endif %};
 let datosExistentes = {% if datos_existentes %}{{ datos_existentes|safe }}{% else %}null{% endif %};
-let datosCalibracion = {% if datos_calibracion %}{{ datos_calibracion|safe }}{% else %}null{% endif %};
+// EMP de la hoja de vida (el mismo de confirmación e intervalos). null si no tiene o es por tramos.
+// modo: '%' (de cada lectura), 'abs', '%max' (% del punto máximo calibrado), '%fe' (% del fondo de escala)
+const EMP_HV = {{ emp_hv_json|default:"null"|safe }};
 
 // ========== SERVICIO A TERCEROS ==========
 function toggleTerceros() {
@@ -496,6 +495,8 @@ function agregarFila(referenciaFila = null) {
             <select class="emp-tipo" onchange="calcularFila(this)">
                 <option value="%">%</option>
                 <option value="abs">Absoluto</option>
+                <option value="%max" title="% del punto de calibración más alto: el mismo valor absoluto en todos los puntos">% punto máx.</option>
+                <option value="%fe" title="% del fondo de escala (máximo del rango de la hoja de vida)">% F.E.</option>
             </select>
         </td>
         <td class="emp-absoluto">-</td>
@@ -516,6 +517,12 @@ function agregarFila(referenciaFila = null) {
             </div>
         </td>
     `;
+
+    // EMP precargado desde la hoja de vida (al cargar datos guardados se reemplaza).
+    if (EMP_HV) {
+        fila.querySelector('.emp-valor').value = EMP_HV.valor;
+        fila.querySelector('.emp-tipo').value = EMP_HV.modo;
+    }
 
     if (referenciaFila) {
         tbody.insertBefore(fila, referenciaFila);
@@ -558,8 +565,38 @@ function actualizarEncabezadosTabla() {
 
 // ========== CÁLCULOS ==========
 
+/** Mayor nominal de la tabla (respaldo cuando no hay confirmación de la cual sacar el punto máximo). */
+function maximoNominalTabla() {
+    let maximo = 0;
+    document.querySelectorAll('#tbody-medicion .nominal').forEach(inp => {
+        const v = Math.abs(parseFloat(inp.value));
+        if (!isNaN(v) && v > maximo) maximo = v;
+    });
+    return maximo;
+}
+
+/** Base para "% punto máx." / "% F.E.": punto más alto calibrado (misma variable) o rango. */
+function baseEmpMaximo(empTipo) {
+    if (empTipo === '%fe' && EMP_HV && EMP_HV.rango_max) return EMP_HV.rango_max;
+    if (empTipo === '%max' && EMP_HV) {
+        const nombre = (document.getElementById('mag-nombre')?.value || '').trim();
+        const porVariable = EMP_HV.max_por_variable || {};
+        if (porVariable[nombre]) return porVariable[nombre];
+        if (EMP_HV.max_unico) return EMP_HV.max_unico;
+    }
+    return maximoNominalTabla();
+}
+
 function calcularFila(input) {
-    const fila = input.closest('tr');
+    const filaEditada = input.closest('tr');
+    calcularUnaFila(filaEditada);
+    // "% punto máx." puede depender del mayor nominal de la tabla: recalcular las demás filas así.
+    document.querySelectorAll('#tbody-medicion tr').forEach(f => {
+        if (f !== filaEditada && f.querySelector('.emp-tipo')?.value === '%max') calcularUnaFila(f);
+    });
+}
+
+function calcularUnaFila(fila) {
     const cells = fila.children;
 
     const nominal = parseFloat(fila.querySelector('.nominal').value) || 0;
@@ -571,9 +608,12 @@ function calcularFila(input) {
 
     // Calcular EMP absoluto según el tipo
     let empAbsoluto;
-    if (empTipo === '%') {
+    if (empTipo === '%max' || empTipo === '%fe') {
+        // Mismo valor absoluto en todos los puntos: 5 % de 50 = ±2,5 (no 5 % de cada lectura).
+        empAbsoluto = baseEmpMaximo(empTipo) * empValor / 100;
+    } else if (empTipo === '%') {
         // Normalizar: convertir porcentaje a valor absoluto
-        empAbsoluto = (nominal * empValor) / 100;
+        empAbsoluto = (Math.abs(nominal) * empValor) / 100;
     } else {
         // Ya es absoluto
         empAbsoluto = empValor;
@@ -805,53 +845,6 @@ function dibujarGrafico() {
     ctx.setLineDash([]);
     ctx.fillStyle = '#333';
     ctx.fillText('Límites EMP', leyendaX + 20, leyendaY + 44);
-}
-
-// ========== IMPORTAR DATOS ==========
-
-function cargarDatosCalibracion() {
-    console.log('Intentando cargar datos de calibración...');
-    console.log('datosCalibracion:', datosCalibracion);
-
-    if (!datosCalibracion) {
-        alert('No hay datos de calibración disponibles para importar.\n\nAsegúrese de que el equipo tiene una calibración con Confirmación Metrológica registrada.');
-        return;
-    }
-
-    if (!datosCalibracion.puntos_medicion || datosCalibracion.puntos_medicion.length === 0) {
-        alert('La última calibración no tiene puntos de medición registrados en la Confirmación Metrológica.');
-        return;
-    }
-
-    if (!confirm(`¿Importar ${datosCalibracion.puntos_medicion.length} puntos de la última calibración?\n\nEsto limpiará los datos actuales de la tabla.`)) {
-        return;
-    }
-
-    // Limpiar tabla
-    document.getElementById('tbody-medicion').innerHTML = '';
-
-    // Cargar puntos
-    let puntosImportados = 0;
-    datosCalibracion.puntos_medicion.forEach(punto => {
-        agregarFila();
-        const tbody = document.getElementById('tbody-medicion');
-        const ultimaFila = tbody.lastElementChild;
-
-        // Llenar campos
-        ultimaFila.querySelector('.nominal').value = punto.nominal || 0;
-
-        // EMP valor y tipo (buscar en diferentes campos por compatibilidad)
-        const empValor = punto.emp_valor || punto.emp_absoluto || 0;
-        ultimaFila.querySelector('.emp-valor').value = empValor;
-        ultimaFila.querySelector('.emp-tipo').value = punto.emp_tipo || 'abs';
-
-        // Recalcular la fila
-        calcularFila(ultimaFila.querySelector('.nominal'));
-        puntosImportados++;
-    });
-
-    console.log(`${puntosImportados} puntos importados exitosamente`);
-    alert(`${puntosImportados} puntos importados exitosamente.\n\nComplete las LECTURAS de cada punto para la comprobación.`);
 }
 
 // ══════════════════════════════════════════════════════════════

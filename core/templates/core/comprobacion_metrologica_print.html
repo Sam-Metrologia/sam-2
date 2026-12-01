@@ -463,7 +463,7 @@
                         <td>{{ punto.nominal|floatformat:3 }}</td>
                         <td>{{ punto.lectura|floatformat:3 }}</td>
                         <td>{{ punto.emp_valor|floatformat:3 }}</td>
-                        <td>{{ punto.emp_tipo }}</td>
+                        <td>{% if punto.emp_tipo == '%max' %}% punto máx.{% elif punto.emp_tipo == '%fe' %}% F.E.{% else %}{{ punto.emp_tipo }}{% endif %}</td>
                         <td>{{ punto.emp_absoluto|floatformat:3 }}</td>
                         <td>{{ punto.error|floatformat:3 }}</td>
                         <td>{{ punto.limite_superior|floatformat:3 }}</td>
@@ -516,7 +516,7 @@
                     <td>{{ punto.nominal|floatformat:3 }}</td>
                     <td>{{ punto.lectura|floatformat:3 }}</td>
                     <td>{{ punto.emp_valor|floatformat:3 }}</td>
-                    <td>{{ punto.emp_tipo }}</td>
+                    <td>{% if punto.emp_tipo == '%max' %}% punto máx.{% elif punto.emp_tipo == '%fe' %}% F.E.{% else %}{{ punto.emp_tipo }}{% endif %}</td>
                     <td>{{ punto.emp_absoluto|floatformat:3 }}</td>
                     <td>{{ punto.error|floatformat:3 }}</td>
                     <td>{{ punto.limite_superior|floatformat:3 }}</td>

@@ -387,6 +387,11 @@
                     <input type="number" id="emp" value="{{ emp_info.valor|default:'8'|unlocalize }}" step="0.01" class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500">
                     <input type="text" id="emp-unidad" value="{{ emp_info.unidad|default:'%' }}" placeholder="% o unidad" class="w-24 px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500">
                 </div>
+                <label class="block text-xs font-medium text-gray-700 mt-2 mb-1">EMP en unidades del equipo (Métodos 2 y 3)</label>
+                <input type="number" id="emp-abs" step="any" placeholder="Escribe el EMP en unidades"
+                       class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500"
+                       oninput="calcularMetodo2(); calcularMetodo3();">
+                <p class="text-xs text-gray-500 mt-1">{{ emp_abs_nota }}</p>
             </div>
         </div>
 
@@ -1284,6 +1289,26 @@ function calcularMetodo1B(porcentajeEmpOverride = null) {
     }
 }
 
+// ========== EMP EN UNIDADES (MÉTODOS 2 Y 3) ==========
+// Intervalo = EMP / Deriva: la deriva va en unidades del equipo, así que el EMP también.
+// Antes se usaba el número del EMP tal cual ("5 %" -> 5 unidades).
+const EMP_ABS_REF = {{ emp_abs_ref_json|default:"null"|safe }};
+
+function empEnUnidades() {
+    const v = parseFloat(document.getElementById('emp-abs')?.value);
+    return v > 0 ? v : null;
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    const campo = document.getElementById('emp-abs');
+    if (!campo) return;
+    {% if datos_guardados_intervalos.emp_abs %}
+    campo.value = '{{ datos_guardados_intervalos.emp_abs|escapejs }}';
+    {% else %}
+    if (EMP_ABS_REF) campo.value = EMP_ABS_REF;
+    {% endif %}
+});
+
 // ========== MÉTODO 2 - CARTA DE CONTROL (TIEMPO CALENDARIO) ==========
 
 function calcularMetodo2() {
@@ -1329,11 +1354,15 @@ function calcularMetodo2() {
     const desvAnterior = parseFloat(document.getElementById('metodo2-desv-anterior').value) || 0;
     const desvActual = parseFloat(document.getElementById('metodo2-desv-actual').value) || 0;
     const maxIntervalo = parseInt(document.getElementById('metodo2-max-intervalo').value) || 60;
-    const emp = parseFloat(document.getElementById('emp').value) || 8;
+    const emp = empEnUnidades();
 
     if (!document.getElementById('metodo2-fecha-anterior').value ||
         !document.getElementById('metodo2-fecha-actual').value) {
         document.getElementById('resultado-metodo2-nota').textContent = 'Complete las fechas para calcular';
+        return;
+    }
+    if (!emp) {
+        document.getElementById('resultado-metodo2-nota').textContent = 'Falta el EMP en unidades del equipo (arriba, junto al EMP)';
         return;
     }
 
@@ -1421,11 +1450,15 @@ function calcularMetodo3() {
     const maxIntervalo = parseInt(document.getElementById('metodo3-max-intervalo').value) || 60;
 
     // NUEVO: Usar EMP del punto crítico si está disponible (del error_maximo_info)
-    {% if error_maximo_info %}
-    const emp = {{ error_maximo_info.emp_punto|unlocalize|default:8 }};
+    {% if error_maximo_info and error_maximo_info.emp_punto %}
+    const emp = {{ error_maximo_info.emp_punto|unlocalize }};
     {% else %}
-    const emp = parseFloat(document.getElementById('emp').value) || 8;
+    const emp = empEnUnidades();
     {% endif %}
+    if (!emp) {
+        document.getElementById('resultado-metodo3-nota').textContent = 'Falta el EMP en unidades del equipo (arriba, junto al EMP)';
+        return;
+    }
 
     // Calcular horas de uso
     const horasUso = horasActual - horasAnterior;
@@ -1523,6 +1556,7 @@ function guardarPDF() {
         },
         emp: document.getElementById('emp').value,
         emp_unidad: document.getElementById('emp-unidad').value,
+        emp_abs: document.getElementById('emp-abs').value,
         metodo_seleccionado: document.getElementById('metodo-seleccionado').value,
         intervalo_definitivo: document.getElementById('intervalo-definitivo').value,
         justificacion: document.getElementById('justificacion').value,

@@ -44,6 +44,48 @@ def safe_float(value, default=0.0):
         return default
 
 
+def _emp_hoja_vida_para_comprobacion(equipo, datos_calibracion):
+    """
+    EMP de la hoja de vida para precargar la comprobación:
+        {valor, modo ('%', 'abs', '%max', '%fe'), rango_max, max_por_variable, max_unico}
+    '% del punto máximo' se calcula sobre el punto más alto CALIBRADO (última confirmación),
+    no sobre los puntos de la comprobación: si la comprobación solo revisa puntos bajos,
+    el EMP no debe encogerse. Si no hay confirmación, la pantalla usa el máximo de su tabla.
+    Devuelve None si la hoja de vida no tiene EMP.
+    """
+    from core.lectura_certificados import emp_del_equipo, _maximo_del_rango
+    emp = emp_del_equipo(equipo)
+    if emp['valor'] in ('', None) or emp['tramos']:
+        return None  # sin EMP, o EMP por tramos (varios valores): no se puede aplicar solo
+    modo = {'punto_maximo': '%max', 'fondo_escala': '%fe'}.get(emp['base'], emp['tipo'])
+
+    def _max_nominal(puntos):
+        vals = [abs(p['nominal']) for p in puntos or [] if isinstance(p.get('nominal'), (int, float))]
+        return max(vals) if vals else None
+
+    max_por_variable, max_unico = {}, None
+    if datos_calibracion:
+        mags = datos_calibracion.get('magnitudes') or []
+        if mags:
+            for m in mags:
+                mx = _max_nominal(m.get('puntos_medicion'))
+                if mx:
+                    max_por_variable[(m.get('nombre') or '').strip()] = mx
+            if len(mags) == 1:
+                max_unico = _max_nominal(mags[0].get('puntos_medicion'))
+        else:
+            max_unico = _max_nominal(datos_calibracion.get('puntos_medicion'))
+
+    return {
+        'valor': float(emp['valor']),
+        'modo': modo,
+        'texto': emp['texto'],
+        'rango_max': _maximo_del_rango(equipo),
+        'max_por_variable': max_por_variable,
+        'max_unico': max_unico,
+    }
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def comprobacion_metrologica_view(request, equipo_id):
@@ -132,12 +174,15 @@ def comprobacion_metrologica_view(request, equipo_id):
         siguiente_num = (ultimo_num or 0) + 1
         siguiente_consecutivo = f"{prefijo}-{siguiente_num:03d}"
 
+    # EMP de la hoja de vida (el mismo que usan confirmación e intervalos).
+    emp_hv_info = _emp_hoja_vida_para_comprobacion(equipo, datos_calibracion)
+
     context = {
         'equipo': equipo,
+        'emp_hv_json': json.dumps(emp_hv_info),
         'comprobacion': comprobacion,
         'comprobacion_id': comprobacion_id,
         'datos_existentes': datos_existentes,
-        'datos_calibracion': json.dumps(datos_calibracion) if datos_calibracion else None,
         'unidad_equipo': unidad_equipo,
         'logo_empresa_url': logo_empresa_url,
         'nombre_empresa': nombre_empresa,

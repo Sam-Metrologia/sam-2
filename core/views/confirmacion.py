@@ -674,6 +674,42 @@ def _contexto_lectura_ia(calibracion):
     return contexto
 
 
+def _emp_absoluto_referencia(equipo, puntos_actuales):
+    """
+    EMP en unidades del equipo para los métodos 2 y 3 de intervalos cuando se llenan a mano
+    (Intervalo = EMP / Deriva necesita el EMP en las mismas unidades que la desviación).
+    Sale de la hoja de vida:
+      - absoluto ('0,5 g')            -> ese valor
+      - '% del punto máximo'          -> % del punto más alto de la confirmación actual
+      - '% del fondo de escala'       -> % del máximo del rango de medida
+      - '% de cada lectura'           -> no hay un solo valor: lo escribe el usuario
+    Devuelve (valor o None, nota para mostrar).
+    """
+    from core.lectura_certificados import emp_del_equipo, _maximo_del_rango
+    emp = emp_del_equipo(equipo)
+    if emp['valor'] in ('', None):
+        return None, 'La hoja de vida no tiene EMP: escribe el EMP en unidades del equipo.'
+    if emp['tramos']:
+        return None, f"{emp['texto']}: el EMP tiene varios valores (¿por tramos?), escribe el EMP en unidades."
+    valor = float(emp['valor'])
+    if emp['tipo'] == 'abs':
+        return valor, f"EMP absoluto de la hoja de vida ({emp['texto']})."
+    if emp['base'] == 'punto_maximo':
+        nominales = [abs(float(p['nominal'])) for p in puntos_actuales or []
+                     if isinstance(p.get('nominal'), (int, float))]
+        if nominales and max(nominales) > 0:
+            base = max(nominales)
+            return round(base * valor / 100, 6), f"{emp['texto']}: {valor:g} % de {base:g} (punto máximo de la confirmación)."
+        return None, f"{emp['texto']}: no hay confirmación para saber el punto máximo, escribe el EMP en unidades."
+    if emp['base'] == 'fondo_escala':
+        base = _maximo_del_rango(equipo)
+        if base:
+            return round(base * valor / 100, 6), f"{emp['texto']}: {valor:g} % de {base:g} (máximo del rango)."
+        return None, f"{emp['texto']}: la hoja de vida no tiene rango de medida, escribe el EMP en unidades."
+    return None, (f"{emp['texto']}: el EMP cambia en cada punto. Escribe el EMP en unidades del punto "
+                  f"donde está la desviación máxima.")
+
+
 def _calcular_deriva_variable(puntos_actual, puntos_anterior, emp_info, fecha_actual, fecha_anterior):
     """
     Calcula la deriva para UNA variable (lista de puntos de calibración actual vs anterior).
@@ -941,9 +977,11 @@ def intervalos_calibracion(request, equipo_id):
                 # Si no hay EMP absoluto pre-calculado, calcularlo
                 if emp_absoluto == 0 and emp_valor and nominal != 0:
                     if emp_tipo == '%':
-                        emp_absoluto = nominal * (emp_valor / 100)
+                        emp_absoluto = abs(nominal) * (emp_valor / 100)
                     else:
                         emp_absoluto = emp_valor
+                    # Se guarda el calculado: el Método 3 usa el EMP del punto crítico.
+                    punto = {**punto, 'emp_absoluto': emp_absoluto}
 
                 # Calcular porcentaje del EMP
                 porcentaje_emp = 0
@@ -979,6 +1017,14 @@ def intervalos_calibracion(request, equipo_id):
                         p['es_critico'] = True
                         break
 
+    # ==================== EMP EN UNIDADES (MÉTODOS 2 Y 3 A MANO) ====================
+    puntos_conf_actual = []
+    if datos_confirmacion_actual:
+        mags_ref = datos_confirmacion_actual.get('magnitudes', [])
+        puntos_conf_actual = ([p for m in mags_ref for p in m.get('puntos_medicion', [])]
+                              if mags_ref else datos_confirmacion_actual.get('puntos_medicion', []))
+    emp_abs_ref, emp_abs_nota = _emp_absoluto_referencia(equipo, puntos_conf_actual)
+
     # ==================== CONTEXTO ====================
     total_calibraciones = Calibracion.objects.filter(equipo=equipo).count()
     context = {
@@ -987,6 +1033,8 @@ def intervalos_calibracion(request, equipo_id):
         'cal_anterior': cal_anterior,
         'fecha_actual': datetime.now().date(),
         'emp_info': emp_info,
+        'emp_abs_ref_json': json.dumps(emp_abs_ref),
+        'emp_abs_nota': emp_abs_nota,
 
         # Datos para cálculos de intervalos
         'frecuencia_actual': equipo.frecuencia_calibracion_meses,
