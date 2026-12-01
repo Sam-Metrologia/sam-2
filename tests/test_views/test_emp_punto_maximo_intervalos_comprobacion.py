@@ -71,3 +71,30 @@ class TestEmpHojaVidaComprobacion:
 
     def test_sin_emp_no_precarga(self):
         assert _emp_hoja_vida_para_comprobacion(_equipo(''), None) is None
+
+
+class TestDerivaUsaEmpDeHojaDeVida:
+    """Caso real (CB-001): EMP '±5% Punto Maximo Calibracion', puntos 1020 y 10000 ppm.
+    El PDF salía con EMP 5100 y 50000 (500 guardado como '%'). Debe ser ±500 en ambos."""
+
+    def _deriva(self, emp_texto):
+        from datetime import date
+        from core.views.confirmacion import _calcular_deriva_variable, _emp_info_intervalos
+        equipo = SimpleNamespace(error_maximo_permisible=emp_texto, rango_medida='0 a 10000 ppm')
+        actual = [
+            {'nominal': 1020.0, 'desviacion_abs': -20.0, 'emp_valor': 500.0, 'emp_tipo': '%'},
+            {'nominal': 10000.0, 'desviacion_abs': 10.0, 'emp_valor': 500.0, 'emp_tipo': '%'},
+        ]
+        anterior = [{'nominal': 1020.0, 'desviacion_abs': -30.0}, {'nominal': 10000.0, 'desviacion_abs': -30.0}]
+        return _calcular_deriva_variable(actual, anterior, _emp_info_intervalos(equipo),
+                                         date(2026, 9, 29), date(2025, 7, 28))
+
+    def test_punto_maximo_mismo_emp_en_todos_los_puntos(self):
+        r = self._deriva('±5% Punto Maximo Calibracion')
+        assert [p['emp_punto'] for p in r['puntos_detalle']] == [500.0, 500.0]
+        assert r['emp_fijo'] == 500.0
+
+    def test_porcentaje_de_cada_lectura_sigue_usando_el_punto(self):
+        r = self._deriva('5 %')
+        assert r['emp_fijo'] is None
+        assert r['puntos_detalle'][0]['emp_punto'] == 5100.0  # lo guardado manda (no se toca)

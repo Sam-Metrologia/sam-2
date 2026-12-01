@@ -710,6 +710,45 @@ def _emp_absoluto_referencia(equipo, puntos_actuales):
                   f"donde está la desviación máxima.")
 
 
+def _emp_info_intervalos(equipo):
+    """
+    EMP de la hoja de vida para intervalos. Además de valor/unidad (uso histórico) trae
+    'base' y 'rango_max' para saber si es '% del punto máximo' o '% del fondo de escala'.
+    """
+    from core.lectura_certificados import emp_del_equipo, _maximo_del_rango
+    emp_info = {'valor': 8, 'unidad': '%', 'texto': '8%', 'base': 'lectura', 'tramos': False, 'rango_max': None}
+    if equipo.error_maximo_permisible:
+        emp_texto = equipo.error_maximo_permisible.strip()
+        emp_match = re.search(r'([\d.]+)\s*(%|mm|lx|μm|°C|g|kg|m)?', emp_texto)
+        if emp_match:
+            emp_info['valor'] = float(emp_match.group(1))
+            emp_info['unidad'] = emp_match.group(2) if emp_match.group(2) else ''
+            emp_info['texto'] = emp_texto
+        hv = emp_del_equipo(equipo)
+        if hv['valor'] not in ('', None):
+            emp_info.update({'valor_hv': float(hv['valor']), 'base': hv['base'], 'tramos': hv['tramos'],
+                             'rango_max': _maximo_del_rango(equipo)})
+    return emp_info
+
+
+def _emp_fijo_hoja_vida(emp_info, puntos):
+    """
+    Si la hoja de vida dice '% del punto máximo' o '% del fondo de escala', el EMP es el MISMO
+    valor absoluto en todos los puntos (5 % de 10000 = ±500). Se calcula desde la hoja de vida
+    y no desde lo guardado en cada punto. None si el EMP es '% de cada lectura' o absoluto.
+    """
+    if emp_info.get('base') not in ('punto_maximo', 'fondo_escala') or emp_info.get('tramos'):
+        return None
+    if emp_info['base'] == 'fondo_escala' and emp_info.get('rango_max'):
+        referencia = emp_info['rango_max']
+    else:
+        nominales = [abs(p['nominal']) for p in puntos or [] if isinstance(p.get('nominal'), (int, float))]
+        referencia = max(nominales) if nominales else 0
+    if not referencia:
+        return None
+    return round(referencia * emp_info['valor_hv'] / 100, 6)
+
+
 def _calcular_deriva_variable(puntos_actual, puntos_anterior, emp_info, fecha_actual, fecha_anterior):
     """
     Calcula la deriva para UNA variable (lista de puntos de calibración actual vs anterior).
@@ -724,6 +763,7 @@ def _calcular_deriva_variable(puntos_actual, puntos_anterior, emp_info, fecha_ac
 
     emp_valor = emp_info['valor']
     emp_unidad = emp_info['unidad']
+    emp_fijo = _emp_fijo_hoja_vida(emp_info, puntos_actual)
 
     puntos_coincidentes = []
     puntos_anterior_disponibles = list(puntos_anterior)
@@ -767,7 +807,9 @@ def _calcular_deriva_variable(puntos_actual, puntos_anterior, emp_info, fecha_ac
                        if p.get('nominal') is not None and
                        (abs(p['nominal'] - nominal) / abs(nominal) <= 0.05 if nominal != 0 else abs(p['nominal'] - nominal) < 1e-9)),
                       None)
-        if emp_pv is not None and emp_pt is not None:
+        if emp_fijo:
+            emp_punto = emp_fijo
+        elif emp_pv is not None and emp_pt is not None:
             emp_punto = nominal * (emp_pv / 100) if emp_pt == '%' else emp_pv
         elif emp_unidad == '%':
             emp_punto = nominal * (emp_valor / 100)
@@ -813,6 +855,7 @@ def _calcular_deriva_variable(puntos_actual, puntos_anterior, emp_info, fecha_ac
         'nominal_referencia': punto_max_cambio['nominal'],
         'puntos_detalle': puntos_coincidentes,   # lista Python
         'intervalo_limitante': intervalo_limitante,
+        'emp_fijo': emp_fijo,
     }
 
 
@@ -857,22 +900,8 @@ def intervalos_calibracion(request, equipo_id):
         cal_anterior = calibraciones[1] if len(calibraciones) > 1 else None
 
     # ==================== PARSEAR EMP ====================
-    emp_info = {
-        'valor': 8,  # Valor en formato de usuario (8 para 8%)
-        'unidad': '%',
-        'texto': '8%'
-    }
-
-    if equipo.error_maximo_permisible:
-        emp_texto = equipo.error_maximo_permisible.strip()
-        emp_match = re.search(r'([\d.]+)\s*(%|mm|lx|μm|°C|g|kg|m)?', emp_texto)
-        if emp_match:
-            emp_info['valor'] = float(emp_match.group(1))
-            emp_info['unidad'] = emp_match.group(2) if emp_match.group(2) else ''
-            emp_info['texto'] = emp_texto
-
-            # NO dividir por 100 aquí - dejar el valor tal cual lo ingresó el usuario
-            # La conversión se hace en JavaScript
+    # Valor/unidad tal cual la hoja de vida + base ('% del punto máximo', '% F.E.').
+    emp_info = _emp_info_intervalos(equipo)
 
     # ==================== VERIFICAR SI EXISTE CONFIRMACIÓN METROLÓGICA ====================
     tiene_confirmacion = False
@@ -957,10 +986,13 @@ def intervalos_calibracion(request, equipo_id):
     if datos_confirmacion_actual:
         # Soportar v2: agregar puntos de todas las variables
         mags_1b = datos_confirmacion_actual.get('magnitudes', [])
-        if mags_1b:
-            puntos = [p for m in mags_1b for p in m.get('puntos_medicion', [])]
-        else:
-            puntos = datos_confirmacion_actual.get('puntos_medicion', [])
+        listas_1b = ([m.get('puntos_medicion', []) for m in mags_1b] if mags_1b
+                     else [datos_confirmacion_actual.get('puntos_medicion', [])])
+        # EMP "% del punto máximo" / "% F.E." de la hoja de vida: mismo absoluto en toda la variable.
+        puntos = []
+        for lista in listas_1b:
+            fijo = _emp_fijo_hoja_vida(emp_info, lista)
+            puntos.extend({**p, 'emp_absoluto': fijo} if fijo else p for p in lista)
         if puntos:
             # NUEVO: Buscar el punto con el porcentaje de EMP más alto (error/EMP)
             # Esto identifica el punto más crítico
@@ -1460,19 +1492,7 @@ def generar_pdf_intervalos(request, equipo_id):
     ).order_by('-fecha_calibracion').first()
 
     # ==================== PARSEAR EMP ====================
-    emp_info = {
-        'valor': 8,
-        'unidad': '%',
-        'texto': '8%'
-    }
-
-    if equipo.error_maximo_permisible:
-        emp_texto = equipo.error_maximo_permisible.strip()
-        emp_match = re.search(r'([\d.]+)\s*(%|mm|lx|μm|°C|g|kg|m)?', emp_texto)
-        if emp_match:
-            emp_info['valor'] = float(emp_match.group(1))
-            emp_info['unidad'] = emp_match.group(2) if emp_match.group(2) else ''
-            emp_info['texto'] = emp_texto
+    emp_info = _emp_info_intervalos(equipo)
 
     # Obtener deriva automática para incluir en PDF (siempre que haya datos de confirmación)
     deriva_automatica_pdf = None
