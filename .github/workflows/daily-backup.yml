@@ -14,7 +14,9 @@ on:
 
 jobs:
   backup-database:
-    runs-on: ubuntu-latest
+    # Version fija: ubuntu-latest cambio a fines de oct-2026 y quito apt-key,
+    # lo que dejo el backup fallando desde el 2026-10-30 sin que nadie lo notara.
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout codigo
@@ -31,9 +33,10 @@ jobs:
 
       - name: Instalar PostgreSQL 17 client (pg_dump)
         run: |
-          # Agregar repositorio oficial de PostgreSQL
-          sudo sh -c 'echo "deb http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
-          wget --quiet -O - https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo apt-key add -
+          # Agregar repositorio oficial de PostgreSQL (llave con signed-by; apt-key ya no existe)
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
           sudo apt-get update
           # Instalar PostgreSQL 17 client especificamente
           sudo apt-get install -y postgresql-client-17

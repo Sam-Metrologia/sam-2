@@ -813,7 +813,7 @@
 
         <div class="decision-box">
             <div class="label">INTERVALO DE CALIBRACIÓN ESTABLECIDO</div>
-            <div class="value">{{ datos_intervalos.intervalo_definitivo }} {% if datos_intervalos.metodo_seleccionado == 'metodo3' %}HORAS{% else %}MESES{% endif %}</div>
+            <div class="value">{{ datos_intervalos.intervalo_definitivo }} {% if datos_intervalos.metodo_seleccionado == 'metodo3' %}HORAS{% if datos_intervalos.intervalo_equivalente_meses %} (equivale a {{ datos_intervalos.intervalo_equivalente_meses }} meses con el uso promedio){% endif %}{% else %}MESES{% endif %}</div>
         </div>
 
         <div class="observation-box">

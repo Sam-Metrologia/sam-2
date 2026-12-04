@@ -14,6 +14,7 @@ from .base import access_check, trial_check
 from core.monitoring import monitor_view
 from datetime import datetime
 import json
+import math
 import re
 import base64
 from io import BytesIO
@@ -1491,6 +1492,30 @@ def generar_pdf_intervalos(request, equipo_id):
         fecha_calibracion__lt=calibracion_actual.fecha_calibracion
     ).order_by('-fecha_calibracion').first()
 
+    # ==================== INTERVALO DEFINITIVO EN MESES ====================
+    # El método 3 (tiempo en uso) entrega el intervalo en HORAS; la próxima
+    # calibración y el campo del equipo van en MESES. Se convierte con el uso
+    # promedio mensual y se redondea hacia abajo (lo conservador).
+    nuevo_intervalo = safe_float(
+        datos_intervalos.get('intervalo_definitivo', equipo.frecuencia_calibracion_meses or 12), 12
+    )
+    if datos_intervalos.get('metodo_seleccionado') == 'metodo3':
+        horas_mes = safe_float(datos_intervalos.get('metodo3_horas_mes'), 0)
+        if horas_mes <= 0:
+            return JsonResponse({
+                'success': False,
+                'message': 'Para el método 3 falta el uso promedio en horas por mes del equipo.'
+            }, status=400)
+        nuevo_intervalo = max(1, math.floor(nuevo_intervalo / horas_mes))
+        datos_intervalos['intervalo_equivalente_meses'] = nuevo_intervalo
+
+    # frecuencia_calibracion_meses es DecimalField(max_digits=5, decimal_places=2)
+    if nuevo_intervalo <= 0 or nuevo_intervalo > 999:
+        return JsonResponse({
+            'success': False,
+            'message': f'El intervalo definitivo ({nuevo_intervalo:g} meses) está fuera de rango. Revise el valor.'
+        }, status=400)
+
     # ==================== PARSEAR EMP ====================
     emp_info = _emp_info_intervalos(equipo)
 
@@ -1605,7 +1630,7 @@ def generar_pdf_intervalos(request, equipo_id):
         pdf_file = html_pdf.write_pdf(font_config=font_config)
 
         # ============ ACTUALIZAR INTERVALO AUTOMÁTICAMENTE (ANTES DE GUARDAR PDF) ============
-        nuevo_intervalo = safe_float(datos_intervalos.get('intervalo_definitivo', equipo.frecuencia_calibracion_meses or 12), 12)
+        # nuevo_intervalo (en meses) ya se calculó y validó arriba
         fecha_base = calibracion_actual.fecha_calibracion
 
         equipo.frecuencia_calibracion_meses = nuevo_intervalo

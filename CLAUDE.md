@@ -2,6 +2,24 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Reglas de trabajo con Duvan (LEER PRIMERO)
+
+- **Hablar en español de Colombia, simple y sin tecnicismos.** Duvan es experto en metrología, no programador. Explicar qué cambia para el usuario de la plataforma, no el detalle del código.
+- **Cuestionar antes de proponer:** ante una idea o pedido, decir primero riesgos, huecos o supuestos débiles.
+- **Push a `main` = producción.** Render despliega `main` automáticamente (sale a clientes reales en minutos). Nunca trabajar directo en `main`.
+- **Nunca hacer commit ni push sin que Duvan lo pida.** Preguntar antes de cambios grandes. Si dice "solo analizamos", no tocar ningún archivo.
+- **Flujo para cada cambio:**
+  1. `git checkout main && git pull` → `git checkout -b fix/nombre` o `feature/nombre`.
+  2. Hacer el cambio + tests de regresión. Correr la suite completa: `python -m pytest`.
+  3. `git add` solo los archivos del cambio (nunca `git add -A` ni `commit -a`).
+  4. El hook de pre-commit actualiza `logs/last_test_results.json` y se cuela en el commit; si no es parte del cambio, sacarlo: `git checkout main -- logs/last_test_results.json && git add logs/last_test_results.json && git commit --amend --no-edit`.
+  5. Cuando Duvan apruebe: `git push -u origin <rama>` → `git checkout main` → `git merge <rama> --ff-only` → `git push origin main`.
+- **Migraciones:** se aplican solas al desplegar (`start.sh`). Revisar que no borren ni reescriban datos de clientes; si los datos viejos cambian, preguntar antes (Duvan suele decidir "aplica desde ahora, no recalcular lo viejo").
+- **No hay acceso a la BD de producción** desde aquí. Local usa SQLite.
+- **Gemini** (chat Señor SAM + lectura de certificados) se paga con saldo prepago; si responde 402, se acabó el saldo (no es un bug).
+- **Colores:** la interfaz de la plataforma usa su azul `#2563eb` (themes.css) y no se cambia. La marca SAM para correos/marketing es azul marino `#0A2463`, azul `#1E3A8A`, dorado `#C5A572` (los correos de `templates/emails/` todavía usan `#003366`).
+- **Al terminar un cambio importante**, actualizar la sección "Current Status" de este archivo (fecha, número de tests, qué cambió), para que la próxima sesión no lea datos viejos.
+
 ## Project Overview
 
 SAM Metrologia is a Django-based metrology management system for ISO/IEC 17020:2012 compliance. It handles equipment tracking, calibration scheduling, maintenance management, intermediate verifications (comprobaciones), and company management for metrology businesses. The system supports multi-tenant companies with equipment limits and subscription plans.
@@ -10,10 +28,11 @@ SAM Metrologia is a Django-based metrology management system for ISO/IEC 17020:2
 **Language:** Spanish (Colombia)
 **Version:** 2.0.0
 
-## Current Status (May 2026)
+## Current Status (actualizado 2026-12-04)
 
-- **Tests:** 1,960 passing, 1 skipped, 3 xfailed (verificado 2026-05-02)
-- **Coverage:** 70.00% ✓ (Goal alcanzado)
+- **Tests:** 2,291 passing, 1 skipped, 3 xfailed (verificado 2026-12-04 con el fix del método 3; ~13 min con `-n auto`, ~43 min en serie con cobertura)
+- **Coverage:** 73.84% (medido 2026-12-04)
+- **Incidente 2026-12-04:** el backup diario (`daily-backup.yml`) falló del 2026-10-30 al 2026-12-04 porque `ubuntu-latest` quitó `apt-key`; el CI de tests fallaba desde 2026-11-21 por versiones distintas de pytest entre `requirements.txt` y `requirements_test.txt`. Revisar `gh run list` de vez en cuando: los fallos de Actions no se ven en la plataforma.
 - **Score:** 8.5/10 (estimado 2026-04-25) | Audit Plan → `auditorias/PLAN_AUDITORIA_2026-04.md`
 - **Last Audit:** `auditorias/AUDITORIA_INTEGRAL_2026-04-25.md` — 18 hallazgos; 8 corregidos en sesión + 13 corregidos post-sesión (ver sección "Correcciones Post-Sesión" en el archivo de auditoría)
 - **Bugs corregidos (2026-05-02):** 3 bugs en confirmaciones metrológicas → `tests/test_views/test_confirmacion_bugs.py` (9 tests de regresión):
