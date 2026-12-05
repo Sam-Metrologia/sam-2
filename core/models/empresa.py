@@ -463,6 +463,19 @@ class Empresa(models.Model):
     def __str__(self):
         return self.nombre
 
+    def marcar_stats_desactualizadas(self):
+        """
+        Marca las stats del dashboard como desactualizadas (1 UPDATE, sin cálculos).
+
+        Las señales de Equipo/Calibración/Mantenimiento/Comprobación usan esto en
+        vez de recalcular: recalcular lee todas las actividades de la empresa
+        (~1 s de CPU con 1.600 equipos) y una sola calibración disparaba varios
+        recálculos seguidos. El dashboard recalcula una sola vez en la siguiente
+        visita (ver core/views/dashboard.py).
+        """
+        type(self).objects.filter(pk=self.pk).update(stats_fecha_calculo=None)
+        self.stats_fecha_calculo = None
+
     def recalcular_stats_dashboard(self):
         """
         Calcula y persiste las métricas del dashboard para esta empresa.

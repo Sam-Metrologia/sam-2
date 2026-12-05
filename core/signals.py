@@ -155,14 +155,14 @@ def invalidate_dashboard_cache(empresa_id=None):
 @receiver(post_delete, sender=Equipo)
 def invalidate_cache_on_equipo_change(sender, instance, **kwargs):
     """
-    Invalida el cache del dashboard y actualiza stats pre-computadas cuando se modifica un equipo.
+    Invalida el cache del dashboard y marca las stats pre-computadas como desactualizadas cuando se modifica un equipo.
     """
     if instance.empresa:
         invalidate_dashboard_cache(instance.empresa.id)
         try:
-            instance.empresa.recalcular_stats_dashboard()
+            instance.empresa.marcar_stats_desactualizadas()
         except Exception as e:
-            logger.error(f"Error recalculando stats de empresa '{instance.empresa.nombre}': {e}")
+            logger.error(f"Error marcando stats de empresa '{instance.empresa.nombre}': {e}")
     else:
         # Si el equipo no tiene empresa, invalidar todo
         invalidate_dashboard_cache()
@@ -172,15 +172,15 @@ def invalidate_cache_on_equipo_change(sender, instance, **kwargs):
 @receiver(post_delete, sender=Calibracion)
 def invalidate_cache_on_calibracion_change(sender, instance, **kwargs):
     """
-    Invalida el cache del dashboard y actualiza stats pre-computadas cuando se modifica una calibración.
+    Invalida el cache del dashboard y marca las stats pre-computadas como desactualizadas cuando se modifica una calibración.
     """
     if instance.equipo and instance.equipo.empresa:
         empresa = instance.equipo.empresa
         invalidate_dashboard_cache(empresa.id)
         try:
-            empresa.recalcular_stats_dashboard()
+            empresa.marcar_stats_desactualizadas()
         except Exception as e:
-            logger.error(f"Error recalculando stats de empresa '{empresa.nombre}': {e}")
+            logger.error(f"Error marcando stats de empresa '{empresa.nombre}': {e}")
     else:
         invalidate_dashboard_cache()
 
@@ -189,15 +189,15 @@ def invalidate_cache_on_calibracion_change(sender, instance, **kwargs):
 @receiver(post_delete, sender=Mantenimiento)
 def invalidate_cache_on_mantenimiento_change(sender, instance, **kwargs):
     """
-    Invalida el cache del dashboard y actualiza stats pre-computadas cuando se modifica un mantenimiento.
+    Invalida el cache del dashboard y marca las stats pre-computadas como desactualizadas cuando se modifica un mantenimiento.
     """
     if instance.equipo and instance.equipo.empresa:
         empresa = instance.equipo.empresa
         invalidate_dashboard_cache(empresa.id)
         try:
-            empresa.recalcular_stats_dashboard()
+            empresa.marcar_stats_desactualizadas()
         except Exception as e:
-            logger.error(f"Error recalculando stats de empresa '{empresa.nombre}': {e}")
+            logger.error(f"Error marcando stats de empresa '{empresa.nombre}': {e}")
     else:
         invalidate_dashboard_cache()
 
@@ -206,15 +206,15 @@ def invalidate_cache_on_mantenimiento_change(sender, instance, **kwargs):
 @receiver(post_delete, sender=Comprobacion)
 def invalidate_cache_on_comprobacion_change(sender, instance, **kwargs):
     """
-    Invalida el cache del dashboard y actualiza stats pre-computadas cuando se modifica una comprobación.
+    Invalida el cache del dashboard y marca las stats pre-computadas como desactualizadas cuando se modifica una comprobación.
     """
     if instance.equipo and instance.equipo.empresa:
         empresa = instance.equipo.empresa
         invalidate_dashboard_cache(empresa.id)
         try:
-            empresa.recalcular_stats_dashboard()
+            empresa.marcar_stats_desactualizadas()
         except Exception as e:
-            logger.error(f"Error recalculando stats de empresa '{empresa.nombre}': {e}")
+            logger.error(f"Error marcando stats de empresa '{empresa.nombre}': {e}")
     else:
         invalidate_dashboard_cache()
 

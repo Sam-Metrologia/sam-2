@@ -3,7 +3,10 @@
 
 from .base import *
 import json
+import logging
 from django.core.cache import cache
+
+logger = logging.getLogger(__name__)
 from ..constants import (
     ESTADO_ACTIVO, ESTADO_INACTIVO, ESTADO_DE_BAJA,
     PRESTAMO_ACTIVO, PRESTAMO_DEVUELTO,
@@ -325,6 +328,28 @@ def dashboard(request):
 
     # list() fuerza evaluación del QuerySet para que sea serializable en cache
     empresas_disponibles = list(Empresa.objects.filter(is_deleted=False).order_by('nombre'))
+
+    # Stats desactualizadas (una señal las marcó) o de otro día: se recalculan
+    # aquí UNA vez. El candado evita que varios usuarios recalculen a la vez;
+    # quien no lo obtiene usa el cálculo completo (mismos números). Esto también
+    # reemplaza el recálculo diario, que no estaba programado en producción.
+    if (empresa is not None and not user.is_superuser
+            and empresa.stats_fecha_calculo != today):
+        lock_key = f"stats_recalc_lock_{empresa.id}"
+        try:
+            obtuvo_lock = cache.add(lock_key, 1, 120)
+        except Exception:
+            obtuvo_lock = False
+        if obtuvo_lock:
+            try:
+                empresa.recalcular_stats_dashboard()
+            except Exception as e:
+                logger.error(f"Error recalculando stats de empresa '{empresa.nombre}': {e}")
+            finally:
+                try:
+                    cache.delete(lock_key)
+                except Exception:
+                    pass
 
     # Determinar si podemos usar stats pre-computadas
     usar_stats_cached = (

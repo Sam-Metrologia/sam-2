@@ -297,9 +297,13 @@ class TestTransferirDeVuelta:
         client.force_login(_gerente(matriz))
         client.post(reverse('core:transferir_equipos'), {
             'empresa_destino': sede.id, 'equipos': [equipos[0].pk]})
-        matriz.refresh_from_db()
-        sede.refresh_from_db()
-        assert (matriz.stats_total_equipos, sede.stats_total_equipos) == (1, 1)
+        # Las stats pueden quedar recalculadas o marcadas como desactualizadas
+        # (el dashboard las recalcula en la siguiente visita); nunca viejas con fecha de hoy.
+        for empresa, esperado in ((matriz, 1), (sede, 1)):
+            empresa.refresh_from_db()
+            assert empresa.stats_fecha_calculo is None or empresa.stats_total_equipos == esperado
+            empresa.recalcular_stats_dashboard()
+            assert empresa.stats_total_equipos == esperado
 
 
 @pytest.mark.django_db
@@ -437,8 +441,11 @@ class TestDashboardCuentaIgualQueElListado:
                                ('D', 'Inactivo'), ('E', 'De Baja')]:
             EquipoFactory(empresa=empresa, codigo_interno=codigo, estado=estado)
         empresa.refresh_from_db()
-        empresa.stats_fecha_calculo = date.today() if precalculado else None
-        empresa.save(update_fields=['stats_fecha_calculo'])
+        if precalculado:
+            empresa.recalcular_stats_dashboard()
+        else:
+            empresa.stats_fecha_calculo = None
+            empresa.save(update_fields=['stats_fecha_calculo'])
         cache.clear()
         client.force_login(_super() if superusuario else _gerente(empresa))
         params = {'empresa_id': empresa.id} if superusuario else {}
