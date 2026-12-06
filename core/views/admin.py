@@ -112,8 +112,9 @@ def user_login(request):
         form = AuthenticationForm(request, data=request.POST)
         if form.is_valid():
             username = form.cleaned_data.get('username')
-            password = form.cleaned_data.get('password')
-            user = authenticate(username=username, password=password)
+            # El formulario ya verificó la clave al validar; volver a llamar
+            # authenticate() repetía el hash (~0,2 s por inicio de sesión).
+            user = form.get_user()
 
             if user is not None:
                 # Advertencia si el trial expiró (retención 15 días)
