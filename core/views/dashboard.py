@@ -302,6 +302,11 @@ def dashboard(request):
     today = date.today()
     current_year = today.year
 
+    # El tablero es por sede: el filtro de grupo (grupo-<id>) daba error 500
+    redireccion = redirigir_filtro_grupo(request, 'core:dashboard')
+    if redireccion:
+        return redireccion
+
     # Filtrado por empresa para superusuarios (solo empresas activas)
     selected_company_id = get_empresa_id_filtro(request)
 

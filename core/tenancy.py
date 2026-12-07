@@ -152,3 +152,22 @@ def get_empresa_activa(request):
             return empresa
 
     return empresa_default
+
+
+def redirigir_filtro_grupo(request, url_name):
+    """
+    El tablero y el Panel de Decisiones se ven por sede: con ?empresa_id=grupo-<id>
+    (opción del listado de equipos) fallaban con error 500. Si llega ese filtro,
+    redirige a la misma pantalla con la matriz del grupo. None si no aplica.
+    """
+    valor = get_empresa_id_filtro(request)
+    if not valor or str(valor).isdigit():
+        return None
+    from django.contrib import messages
+    from django.shortcuts import redirect
+    from django.urls import reverse
+    id_matriz = str(valor).removeprefix('grupo-')
+    messages.info(request, 'Esta pantalla se ve por sede; se muestra la empresa matriz. '
+                           'Para ver todas las sedes juntas usa el listado de equipos.')
+    url = reverse(url_name)
+    return redirect(f"{url}?empresa_id={id_matriz}" if id_matriz.isdigit() else url)

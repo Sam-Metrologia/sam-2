@@ -28,10 +28,11 @@ SAM Metrologia is a Django-based metrology management system for ISO/IEC 17020:2
 **Language:** Spanish (Colombia)
 **Version:** 2.0.0
 
-## Current Status (actualizado 2026-12-05)
+## Current Status (actualizado 2026-12-07)
 
-- **Tests:** 2,294 passing, 1 skipped, 3 xfailed (verificado 2026-12-05; ~1-2 min con `-n auto` desde que las señales ya no recalculan stats)
+- **Tests:** 2,297 passing, 1 skipped, 3 xfailed (verificado 2026-12-07; ~1-2 min con `-n auto` desde que las señales ya no recalculan stats)
 - **Rendimiento (2026-12-05):** prueba de carga 1.600 equipos / 20 usuarios. Las señales de Equipo/Calibracion/Mantenimiento/Comprobacion ya NO recalculan stats: `Empresa.marcar_stats_desactualizadas()` (un UPDATE, `stats_fecha_calculo=None`); el dashboard recalcula una vez en la visita si están desactualizadas o son de otro día, con candado en caché `stats_recalc_lock_<empresa>` (reemplaza el cron diario, que no corría). Login (`core/views/admin.py` `user_login`) usa `form.get_user()` en vez de un segundo `authenticate()` (verificaba la clave dos veces). Resultado: p95 total 13 s → 5,1 s; subir certificado 11,2 s → 0,8 s. Pendiente: login bajo carga sigue ~11 s (20 entradas simultáneas; sin carga ~1,2 s: clave + primer dashboard por usuario). No subir plan de Render por ahora.
+- **Espacio usado (pendiente, 2026-12-07):** `Empresa.get_total_storage_used_mb()` pregunta a R2 el tamaño de cada archivo (tope 15 s, caché 2 h). En Certiboy (300-500 equipos) el primer tablero tarda ~16 s y el número probablemente sale parcial (por debajo del real), y lo usa el validador de límite al subir. Solución acordada: guardar el tamaño de cada archivo en BD al subirlo + comando que mida una vez los existentes. Filtro `?empresa_id=grupo-<id>` en tablero y Panel de Decisiones daba 500: ahora redirige a la matriz (`tenancy.redirigir_filtro_grupo`).
 - **Coverage:** 73.84% (medido 2026-12-04)
 - **Incidente 2026-12-04:** el backup diario (`daily-backup.yml`) falló del 2026-10-30 al 2026-12-04 porque `ubuntu-latest` quitó `apt-key`; el CI de tests fallaba desde 2026-11-21 por versiones distintas de pytest entre `requirements.txt` y `requirements_test.txt`. Revisar `gh run list` de vez en cuando: los fallos de Actions no se ven en la plataforma.
 - **Score:** 8.5/10 (estimado 2026-04-25) | Audit Plan → `auditorias/PLAN_AUDITORIA_2026-04.md`

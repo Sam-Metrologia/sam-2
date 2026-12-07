@@ -85,7 +85,7 @@ from ..optimizations import OptimizedQueries, CacheHelpers
 from ..monitoring import monitor_view
 from ..tenancy import (
     get_empresa_activa, get_empresa_id_filtro, get_empresas_seleccionables, get_grupo, get_matrices,
-    SESSION_KEY_EMPRESA_ACTIVA,
+    redirigir_filtro_grupo, SESSION_KEY_EMPRESA_ACTIVA,
 )
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.urls import Resolver404, resolve

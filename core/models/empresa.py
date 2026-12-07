@@ -482,8 +482,8 @@ class Empresa(models.Model):
 
         Reutiliza las funciones get_projected_activities_for_year() y
         get_projected_maintenance_compliance_for_year() de dashboard.py.
-        Se llama desde señales (post_save/post_delete de Equipo, Calibracion,
-        Mantenimiento, Comprobacion) y desde el comando de gestión diario.
+        Se llama desde el dashboard cuando las stats están desactualizadas o son
+        de otro día (las señales solo las marcan, ver marcar_stats_desactualizadas).
         """
         from django.db.models import Count, Case, When, IntegerField as IntF, Q
         from django.utils import timezone
@@ -497,7 +497,9 @@ class Empresa(models.Model):
         fecha_limite = today + timedelta(days=30)
         year = today.year
 
-        equipos = self.equipos.prefetch_related('calibraciones', 'mantenimientos', 'comprobaciones')
+        # Sin prefetch de actividades: las proyecciones traen lo que necesitan en
+        # consultas agrupadas; el prefetch cargaba todas las actividades 3 veces sin usarlas.
+        equipos = self.equipos.all()
 
         # Conteos básicos — 1 query agregada
         counts = equipos.aggregate(

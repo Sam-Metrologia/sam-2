@@ -63,6 +63,11 @@ def panel_decisiones(request):
         messages.error(request, '⛔ No tienes permisos para acceder al Panel de Decisiones. Solo usuarios con rol de Gerente o Superusuario pueden acceder.')
         return redirect('core:home')
 
+    # El panel es por sede: el filtro de grupo (grupo-<id>) daba error 500
+    redireccion = redirigir_filtro_grupo(request, 'core:panel_decisiones')
+    if redireccion:
+        return redireccion
+
     # Determinar perspectiva: SAM (multi-empresa) vs EMPRESA (single-empresa)
     if user.is_superuser:
         # Si el superusuario seleccionó una empresa específica, mostrar panel completo de esa empresa
