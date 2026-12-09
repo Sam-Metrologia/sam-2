@@ -1035,113 +1035,18 @@ class Empresa(models.Model):
 
     def get_total_storage_used_mb(self):
         """
-        Calcula el uso total de almacenamiento en MB para la empresa.
+        Espacio usado por la empresa en MB.
 
-        Optimizado para evitar timeouts en R2/S3:
-        - Cache de 2 horas: la mayoría de las visitas no hacen ninguna llamada a R2.
-        - Sin llamadas exists(): cada archivo hace UNA sola llamada a R2 (head_object),
-          no dos (exists + size). Esto reduce a la mitad las llamadas.
-        - Presupuesto de tiempo de 15s: si R2 es lento, devuelve el valor parcial
-          para no matar el worker de Gunicorn.
+        Suma el tamaño anotado de cada archivo (core/almacenamiento.py). Antes se
+        le preguntaba a R2 por cada archivo con tope de 15 s: el primer tablero de
+        una empresa grande tardaba ~16 s y el número salía por debajo del real.
         """
-        import time
-        import logging
-        from django.core.files.storage import default_storage
-        from django.core.cache import cache
-
-        log = logging.getLogger(__name__)
-
-        # Clave de cache estable (sin timestamp) — la invalidación manual
-        # se hace desde invalidate_storage_cache() al subir/borrar archivos.
-        cache_key = f"storage_usage_empresa_{self.id}_v5"
-
-        try:
-            cached = cache.get(cache_key)
-            if cached is not None:
-                return cached
-        except Exception:
-            pass
-
-        def _size(archivo):
-            """
-            Devuelve el tamaño de un FieldFile en bytes.
-            Una sola llamada a R2 (head_object), sin exists() previo.
-            Devuelve 0 si el archivo no existe o hay error de red.
-            """
-            if not archivo or not getattr(archivo, 'name', None):
-                return 0
-            try:
-                return default_storage.size(archivo.name)
-            except Exception:
-                return 0
-
-        total_size_bytes = 0
-        deadline = time.monotonic() + 15  # máximo 15 s de llamadas a R2
-
-        # Logo de la empresa
-        total_size_bytes += _size(self.logo_empresa)
-
-        # Equipos y sus actividades
-        equipos = self.equipos.prefetch_related(
-            'calibraciones', 'mantenimientos', 'comprobaciones'
-        ).all()
-
-        CAMPOS_EQUIPO = [
-            'archivo_compra_pdf', 'ficha_tecnica_pdf',
-            'manual_pdf', 'otros_documentos_pdf', 'imagen_equipo',
-        ]
-        CAMPOS_CAL = [
-            'documento_calibracion',
-            'confirmacion_metrologica_pdf',
-            'intervalos_calibracion_pdf',
-        ]
-        CAMPOS_MANT = ['documento_mantenimiento', 'archivo_mantenimiento']
-
-        for equipo in equipos:
-            if time.monotonic() > deadline:
-                log.warning(
-                    f"get_total_storage_used_mb: presupuesto de tiempo agotado "
-                    f"para empresa {self.id}. Devolviendo resultado parcial."
-                )
-                break
-
-            for campo in CAMPOS_EQUIPO:
-                total_size_bytes += _size(getattr(equipo, campo, None))
-
-            for cal in equipo.calibraciones.all():
-                for campo in CAMPOS_CAL:
-                    total_size_bytes += _size(getattr(cal, campo, None))
-
-            for mant in equipo.mantenimientos.all():
-                for campo in CAMPOS_MANT:
-                    total_size_bytes += _size(getattr(mant, campo, None))
-
-            for comp in equipo.comprobaciones.all():
-                total_size_bytes += _size(
-                    getattr(comp, 'documento_comprobacion', None)
-                )
-
-        total_size_mb = round(total_size_bytes / (1024 * 1024), 2)
-
-        # Guardar en cache 2 horas
-        try:
-            cache.set(cache_key, total_size_mb, 7200)
-        except Exception:
-            pass
-
-        return total_size_mb
+        from core.almacenamiento import uso_bytes
+        return round(uso_bytes(self) / (1024 * 1024), 2)
 
     def invalidate_storage_cache(self):
-        """Invalida el cache de almacenamiento cuando se modifican archivos."""
-        from django.core.cache import cache
-        cache_key = f"storage_usage_empresa_{self.id}_v5"
-        try:
-            cache.delete(cache_key)
-        except Exception as e:
-            # Si hay error con el cache, simplemente continuar
-            import logging
-            logger = logging.getLogger(__name__)
-            logger.warning(f"No se pudo invalidar cache storage: {e}")
+        """Ya no hay caché: el espacio usado se lee de la base de datos (se deja por compatibilidad)."""
+        return None
 
     def get_storage_usage_percentage(self):
         """Calcula el porcentaje de uso de almacenamiento."""

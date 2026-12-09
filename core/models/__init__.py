@@ -11,6 +11,7 @@ from .equipment import Equipo, BajaEquipo, NotificacionVencimiento, Transferenci
 from .activities import Calibracion, Mantenimiento, Comprobacion
 from .lectura_ia import LecturaCertificado
 from .cumplimiento import CumplimientoAnual
+from .almacenamiento import ArchivoMedido
 from .loans import AgrupacionPrestamo, PrestamoEquipo
 from .documents import Documento, ZipRequest, NotificacionZip
 from .payments import TerminosYCondiciones, AceptacionTerminos, TransaccionPago, LinkPago
@@ -34,6 +35,7 @@ __all__ = [
     'Calibracion', 'Mantenimiento', 'Comprobacion',
     'LecturaCertificado',
     'CumplimientoAnual',
+    'ArchivoMedido',
     'AgrupacionPrestamo', 'PrestamoEquipo',
     'Documento', 'ZipRequest', 'NotificacionZip',
     'TerminosYCondiciones', 'AceptacionTerminos', 'TransaccionPago', 'LinkPago',

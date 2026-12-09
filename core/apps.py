@@ -30,3 +30,6 @@ class CoreConfig(AppConfig):
             from . import signals
         except ImportError:
             pass
+
+        # Tamaño de archivos para el espacio usado (señales pre/post_save)
+        from . import almacenamiento  # noqa: F401

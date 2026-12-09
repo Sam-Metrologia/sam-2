@@ -278,6 +278,29 @@ def trigger_weekly_overdue(request):
 
 @csrf_exempt
 @require_http_methods(["POST", "GET"])
+def trigger_medir_almacenamiento(request):
+    """
+    Mide los archivos sin tamaño anotado (espacio usado). Corte a los 90 s (gunicorn corta a los 120 s):
+    lo que falte sigue en la próxima corrida.
+    Endpoint: /api/scheduled/medir-almacenamiento/
+    """
+    if not verify_token(request):
+        return JsonResponse({'error': 'Unauthorized'}, status=401)
+    try:
+        from django.core.management import call_command
+        from io import StringIO
+        output = StringIO()
+        call_command('medir_almacenamiento', '--limite-segundos', '90', stdout=output)
+        result = output.getvalue()
+        logger.info(f'Medir almacenamiento: {result}')
+        return JsonResponse({'success': True, 'task': 'medir_almacenamiento', 'output': result})
+    except Exception as e:
+        logger.error(f'Error midiendo almacenamiento: {e}')
+        return JsonResponse({'success': False, 'error': str(e)}, status=500)
+
+
+@csrf_exempt
+@require_http_methods(["POST", "GET"])
 def trigger_cumplimiento_anual(request):
     """
     Foto del cumplimiento anual de todas las empresas (histórico de tortas).

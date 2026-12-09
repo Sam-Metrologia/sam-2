@@ -1,0 +1,26 @@
+# GitHub Action: Medir almacenamiento
+# Anota el tamaño de los archivos que aún no estén medidos (espacio usado por
+# empresa). La primera vez mide todos los archivos viejos; si no alcanza en una
+# corrida (corte a los 90 s), sigue en la siguiente. Luego es una red de
+# seguridad diaria. Hora: 9:00 UTC = 4:00 AM Colombia.
+
+name: Medir Almacenamiento
+
+on:
+  schedule:
+    - cron: '0 9 * * *'
+  workflow_dispatch:  # Permite ejecutarlo a mano desde GitHub
+
+jobs:
+  medir:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Medir archivos sin tamaño anotado
+        run: |
+          curl -X POST \
+            -H "Authorization: Bearer ${{ secrets.SCHEDULED_TASKS_TOKEN }}" \
+            -H "Content-Type: application/json" \
+            "${{ secrets.APP_URL }}/core/api/scheduled/medir-almacenamiento/" \
+            --fail-with-body \
+            --max-time 300

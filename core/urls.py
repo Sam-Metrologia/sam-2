@@ -303,6 +303,7 @@ urlpatterns = [
     path('api/scheduled/notifications/weekly-overdue/', views.trigger_weekly_overdue, name='trigger_weekly_overdue'),
     path('api/scheduled/check-trials/', views.trigger_check_trials, name='trigger_check_trials'),
     path('api/scheduled/cumplimiento-anual/', views.trigger_cumplimiento_anual, name='trigger_cumplimiento_anual'),
+    path('api/scheduled/medir-almacenamiento/', views.trigger_medir_almacenamiento, name='trigger_medir_almacenamiento'),
     path('api/scheduled/cleanup/notifications/', views.trigger_cleanup_notifications, name='trigger_cleanup_notifications'),
     path('api/scheduled/renovaciones/', views.trigger_cobrar_renovaciones, name='trigger_cobrar_renovaciones'),
 

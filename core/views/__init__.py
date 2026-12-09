@@ -51,6 +51,7 @@ from .scheduled_tasks_api import (
     trigger_weekly_overdue,
     trigger_check_trials,
     trigger_cumplimiento_anual,
+    trigger_medir_almacenamiento,
     trigger_cleanup_notifications,
     trigger_cobrar_renovaciones,
 )
