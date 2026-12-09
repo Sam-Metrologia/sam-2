@@ -16,7 +16,7 @@ cryptography==46.0.5
 cssselect2==0.8.0
 cycler==0.12.1
 dj-database-url==3.0.1
-Django==5.2.12
+Django==5.2.20
 django-crispy-forms==2.4
 django-redis==5.4.0
 django-storages==1.14.6
@@ -47,7 +47,7 @@ pydyf==0.11.0
 pyHanko==0.29.1
 pyhanko-certvalidator==0.27.0
 pyparsing==3.2.3
-pypdf==6.7.5
+pypdf==6.21.4
 pyphen==0.17.2
 python-bidi==0.6.6
 python-dateutil==2.9.0.post0
@@ -58,7 +58,7 @@ reportlab==4.4.2
 requests==2.32.4
 s3transfer==0.13.1
 six==1.17.0
-sqlparse==0.5.5
+sqlparse==0.6.1
 svglib==1.5.1
 tinycss2==1.5.1
 tinyhtml5==2.0.0
