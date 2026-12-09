@@ -80,8 +80,10 @@ class SecureFileValidator:
         if not filename:
             raise ValidationError("Nombre de archivo vacío")
 
-        # Obtener solo el nombre base (prevenir path traversal)
-        filename = os.path.basename(filename)
+        # Obtener solo el nombre base (prevenir path traversal). En Linux (producción)
+        # basename no separa por la barra invertida, así que un nombre con ruta de
+        # Windows se rechazaba en vez de limpiarse como en Windows: se normaliza primero.
+        filename = os.path.basename(filename.replace('\\', '/'))
 
         if not filename or filename in ['.', '..']:
             raise ValidationError("Nombre de archivo no válido")

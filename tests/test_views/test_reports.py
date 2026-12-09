@@ -245,14 +245,17 @@ class TestProgrammedActivities:
         user = authenticated_client.user
         other_empresa = empresa_factory()
 
-        # Create equipment with upcoming activities
-        my_equipo = equipo_factory(empresa=user.empresa)
-        my_equipo.proximo_mantenimiento = timezone.now().date() + timedelta(days=10)
-        my_equipo.save()
-
-        other_equipo = equipo_factory(empresa=other_empresa)
-        other_equipo.proximo_mantenimiento = timezone.now().date() + timedelta(days=10)
-        other_equipo.save()
+        # Equipos con mantenimiento próximo. save() recalcula proximo_mantenimiento
+        # desde la frecuencia, así que se da la frecuencia (asignar la fecha a mano
+        # no sirve: se sobrescribe y el equipo no aparecía en la lista).
+        hace_un_mes = timezone.now().date() - timedelta(days=20)
+        my_equipo = equipo_factory(empresa=user.empresa, estado='Activo',
+                                   frecuencia_mantenimiento_meses=1,
+                                   fecha_ultimo_mantenimiento=hace_un_mes)
+        other_equipo = equipo_factory(empresa=other_empresa, estado='Activo',
+                                      frecuencia_mantenimiento_meses=1,
+                                      fecha_ultimo_mantenimiento=hace_un_mes)
+        assert my_equipo.proximo_mantenimiento is not None
 
         url = reverse('core:programmed_activities_list')
         response = authenticated_client.get(url)
@@ -260,8 +263,9 @@ class TestProgrammedActivities:
         assert response.status_code == 200
         content = response.content.decode()
 
-        # Should show my equipment
-        assert my_equipo.codigo_interno in content or str(my_equipo.pk) in content
+        # Should show my equipment (antes también aceptaba str(pk) en el HTML:
+        # con pk pequeños en SQLite pasaba por casualidad)
+        assert my_equipo.codigo_interno in content
 
         # Should NOT show other empresa's equipment
         assert other_equipo.codigo_interno not in content
