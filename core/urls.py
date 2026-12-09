@@ -94,6 +94,7 @@ urlpatterns = [
     path('exportar_analisis_financiero/', views.exportar_analisis_financiero_excel, name='exportar_analisis_financiero'),
     path('api/chart-details/', views.get_chart_details, name='get_chart_details'),
     path('api/tortas-rango/', views.tortas_rango, name='tortas_rango'),
+    path('api/cumplimiento-anio/', views.cumplimiento_anio, name='cumplimiento_anio'),
 
     # Equipos
     path('', views.home, name='home'), # Listado de equipos como página principal
@@ -301,6 +302,7 @@ urlpatterns = [
     path('api/scheduled/cleanup/zips/', views.trigger_cleanup_zips, name='trigger_cleanup_zips'),
     path('api/scheduled/notifications/weekly-overdue/', views.trigger_weekly_overdue, name='trigger_weekly_overdue'),
     path('api/scheduled/check-trials/', views.trigger_check_trials, name='trigger_check_trials'),
+    path('api/scheduled/cumplimiento-anual/', views.trigger_cumplimiento_anual, name='trigger_cumplimiento_anual'),
     path('api/scheduled/cleanup/notifications/', views.trigger_cleanup_notifications, name='trigger_cleanup_notifications'),
     path('api/scheduled/renovaciones/', views.trigger_cobrar_renovaciones, name='trigger_cobrar_renovaciones'),
 

@@ -1052,6 +1052,15 @@
 
     {# Filtro de rango de meses para tortas #}
     <div id="filtro-tortas-bar" class="bg-white border border-gray-200 rounded-xl p-4 mb-6 flex flex-wrap items-end gap-4 shadow-sm">
+        {% if anios_historico %}
+        <div>
+            <label for="filtro-anio" class="block text-xs font-semibold text-gray-500 mb-1">Año cerrado</label>
+            <select id="filtro-anio" onchange="verAnioCerrado()" class="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
+                <option value="">Año actual</option>
+                {% for anio in anios_historico %}<option value="{{ anio }}">{{ anio }}</option>{% endfor %}
+            </select>
+        </div>
+        {% endif %}
         <div>
             <label class="block text-xs font-semibold text-gray-500 mb-1">Desde (mes)</label>
             <input type="month" id="filtro-desde" class="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
@@ -1273,7 +1282,7 @@
 
         {# EXISTING: Gráfica de Torta para Mantenimientos por Tipo #}
         <div class="bg-white p-6 rounded-lg shadow-md flex flex-col items-center justify-center">
-            <h2 class="text-xl font-bold text-gray-800 mb-4 text-center">Mantenimientos por Tipo (Año Actual)</h2>
+            <h2 id="titulo-mant-tipo" class="text-xl font-bold text-gray-800 mb-4 text-center">Mantenimientos por Tipo (Año Actual)</h2>
             <div class="chart-container">
                 <canvas id="mantenimientosTipoPieChart"></canvas>
             </div>
@@ -1286,6 +1295,7 @@
 
 {# URL API tortas-rango para usar en JavaScript #}
 <div id="tortas-rango-url" style="display:none;" data-url="{% url 'core:tortas_rango' %}"></div>
+<div id="cumplimiento-anio-url" style="display:none;" data-url="{% url 'core:cumplimiento_anio' %}"></div>
 
 {# Hidden divs to pass JSON data safely #}
 <div id="calibraciones_torta_labels_json" style="display:none;">{{ calibraciones_torta_labels_json }}</div>
@@ -2384,7 +2394,7 @@
                 'mantenimiento': 'Mantenimientos',
                 'comprobacion': 'Comprobaciones'
             };
-            title.textContent = `${activityNames[activityType]} - Año Actual`;
+            title.textContent = `${activityNames[activityType]} - ${window.tortasAnio || 'Año Actual'}`;
 
             // Obtener empresa_id del select si existe
             const empresaSelect = document.querySelector('select[name="empresa_id"]');
@@ -2394,6 +2404,9 @@
             let url = '{% url "core:get_chart_details" %}?chart_type=pie&activity_type=' + activityType;
             if (empresaId) {
                 url += '&empresa_id=' + empresaId;
+            }
+            if (window.tortasAnio) {
+                url += '&anio=' + window.tortasAnio;
             }
 
             // Fetch datos
@@ -2472,6 +2485,9 @@
 
             if (params.chartType === 'pie') {
                 url += '&status=' + encodeURIComponent(params.status);
+                if (window.tortasAnio) {
+                    url += '&anio=' + window.tortasAnio;
+                }
             } else if (params.chartType === 'line') {
                 url += '&month_index=' + params.monthIndex + '&data_type=' + params.dataType;
             }
@@ -3032,7 +3048,20 @@
             }
 
             const d = await resp.json();
+            window.tortasAnio = null;
+            const selAnio = document.getElementById('filtro-anio');
+            if (selAnio) selAnio.value = '';
+            pintarTortas(d, `${labelMes(desde)} – ${labelMes(hasta)}`);
 
+        } catch (e) {
+            alert('Error de conexión. Por favor intenta de nuevo.');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'Ver reporte';
+        }
+    };
+
+    function pintarTortas(d, rango) {
             // Calibraciones
             actualizarChart(window.chartCal, [d.cal.cal_realized_anual, d.cal.cal_no_cumplido_anual, d.cal.cal_pendiente_anual]);
             set('cal-total', d.cal.cal_total_programmed_anual);
@@ -3071,7 +3100,6 @@
             set('comp-pendientes-pct', d.comp.comp_pendiente_anual_percent + '%');
 
             // Actualizar títulos
-            const rango = `${labelMes(desde)} – ${labelMes(hasta)}`;
             const titulos = {
                 'titulo-cal': 'Cumplimiento Calibraciones',
                 'titulo-mant': 'Cumplimiento Mantenimientos',
@@ -3086,12 +3114,36 @@
             const label = document.getElementById('filtro-activo-label');
             label.textContent = `Filtrando: ${rango}`;
             label.classList.remove('hidden');
+    }
 
+    // Histórico: tortas guardadas de un año ya cerrado
+    window.verAnioCerrado = async function() {
+        const anio = document.getElementById('filtro-anio').value;
+        if (!anio) {
+            location.reload();
+            return;
+        }
+        try {
+            const apiUrl = document.getElementById('cumplimiento-anio-url').dataset.url;
+            const empresaSelect = document.querySelector('select[name="empresa_id"]');
+            const empresaId = empresaSelect ? empresaSelect.value : '';
+            let url = `${apiUrl}?anio=${anio}`;
+            if (empresaId) url += `&empresa_id=${empresaId}`;
+
+            const resp = await fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+            const d = await resp.json().catch(() => ({}));
+            if (!resp.ok) {
+                alert('Error: ' + (d.error || 'No se pudo cargar el histórico.'));
+                return;
+            }
+            window.tortasAnio = anio;
+            document.getElementById('filtro-desde').value = '';
+            document.getElementById('filtro-hasta').value = '';
+            pintarTortas(d, d.congelado ? `Año ${anio}` : `Año ${anio} · en cierre hasta el 31 de enero`);
+            const tituloTipo = document.getElementById('titulo-mant-tipo');
+            if (tituloTipo) tituloTipo.textContent = `Mantenimientos por Tipo (${anio})`;
         } catch (e) {
             alert('Error de conexión. Por favor intenta de nuevo.');
-        } finally {
-            btn.disabled = false;
-            btn.textContent = 'Ver reporte';
         }
     };
 

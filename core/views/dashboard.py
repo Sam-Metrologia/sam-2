@@ -415,9 +415,17 @@ def dashboard(request):
     # Generar datos JSON para gráficos
     chart_json_data = _get_chart_json_data(graficos_data)
 
+    # Años cerrados con histórico de cumplimiento (selector junto a Desde/Hasta)
+    from ..cumplimiento_anual import anios_disponibles
+    empresa_historico = empresa
+    if user.is_superuser and selected_company_id and str(selected_company_id).isdigit():
+        empresa_historico = Empresa.objects.filter(id=selected_company_id).first()
+    anios_historico = anios_disponibles(empresa_historico, today)
+
     # Construir contexto
     context = {
         'titulo_pagina': 'Panel de Control de Metrología',
+        'anios_historico': anios_historico,
         'today': today,
         'is_superuser': user.is_superuser,
         'empresas_disponibles': empresas_disponibles,
@@ -1371,6 +1379,26 @@ def get_chart_details(request):
 
     result = []
 
+    anio_param = request.GET.get('anio')
+    if chart_type == 'pie' and anio_param:
+        foto, error = _foto_cumplimiento_de_request(request, anio_param)
+        if error:
+            return error
+        if activity_type not in ('calibracion', 'mantenimiento', 'comprobacion'):
+            return JsonResponse({'error': 'Tipo de actividad inválido'}, status=400)
+        from ..cumplimiento_anual import detalle
+        status_map = {
+            'Realizadas': 'Realizado', 'Realizados': 'Realizado',
+            'No Cumplidas': 'No Cumplido', 'No Cumplidos': 'No Cumplido',
+            'Pendientes/Programadas': 'Pendiente/Programado',
+            'Pendientes/Programados': 'Pendiente/Programado',
+        }
+        status = None
+        if status_filter and status_filter.lower() != 'all' and status_filter != 'Todas':
+            status = status_map.get(status_filter, status_filter)
+        filas = detalle(foto, activity_type, status)
+        return JsonResponse({'success': True, 'data': filas, 'count': len(filas), 'anio': foto.anio})
+
     if chart_type == 'pie':
         # Obtener actividades proyectadas del año (TODOS los equipos)
         if activity_type == 'calibracion':
@@ -1833,3 +1861,37 @@ def tortas_rango(request):
         },
         'rango': {'desde': desde_str, 'hasta': hasta_str},
     })
+
+def _foto_cumplimiento_de_request(request, anio_param):
+    """Foto del año pedido para la empresa que ve el usuario, o (None, respuesta de error)."""
+    from ..cumplimiento_anual import obtener_foto
+    try:
+        anio = int(anio_param)
+    except (TypeError, ValueError):
+        return None, JsonResponse({'error': 'Año inválido'}, status=400)
+    if request.user.is_superuser:
+        empresa_id = get_empresa_id_filtro(request)
+        if not empresa_id or not str(empresa_id).isdigit():
+            return None, JsonResponse({'error': 'Elige una empresa para ver su histórico'}, status=400)
+        empresa = Empresa.objects.filter(id=empresa_id, is_deleted=False).first()
+    else:
+        empresa = get_empresa_activa(request)
+    if empresa is None or anio >= date.today().year:
+        return None, JsonResponse({'error': 'No hay histórico para ese año'}, status=404)
+    foto = obtener_foto(empresa, anio)
+    if foto is None:
+        return None, JsonResponse({'error': f'No hay histórico guardado de {anio}'}, status=404)
+    return foto, None
+
+
+@login_required
+def cumplimiento_anio(request):
+    """
+    API: tortas de cumplimiento de un año ya cerrado (foto guardada).
+    GET params: anio=YYYY. Mismo formato que tortas_rango.
+    """
+    from ..cumplimiento_anual import datos_tortas
+    foto, error = _foto_cumplimiento_de_request(request, request.GET.get('anio'))
+    if error:
+        return error
+    return JsonResponse(datos_tortas(foto))

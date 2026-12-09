@@ -548,6 +548,16 @@ class Empresa(models.Model):
         comp_proj = get_projected_activities_for_year(equipos_para_compliance, 'comprobacion', year, today)
         mant_proj = get_projected_maintenance_compliance_for_year(equipos_para_compliance, year, today)
 
+        # Histórico: foto del cumplimiento del año (y en enero, cierre del anterior)
+        try:
+            from core.cumplimiento_anual import guardar_foto, cerrar_anio_anterior
+            guardar_foto(self, year, cal_proj, mant_proj, comp_proj)
+            if today.month == 1:
+                cerrar_anio_anterior(self, today)
+        except Exception as e:
+            import logging
+            logging.getLogger(__name__).error(f"Error guardando cumplimiento anual de empresa {self.id}: {e}")
+
         def _contar(proyeccion):
             r = n = p = 0
             for item in proyeccion:

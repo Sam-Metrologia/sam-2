@@ -278,6 +278,28 @@ def trigger_weekly_overdue(request):
 
 @csrf_exempt
 @require_http_methods(["POST", "GET"])
+def trigger_cumplimiento_anual(request):
+    """
+    Foto del cumplimiento anual de todas las empresas (histórico de tortas).
+    Endpoint: /api/scheduled/cumplimiento-anual/
+    """
+    if not verify_token(request):
+        return JsonResponse({'error': 'Unauthorized'}, status=401)
+    try:
+        from django.core.management import call_command
+        from io import StringIO
+        output = StringIO()
+        call_command('foto_cumplimiento_anual', stdout=output)
+        result = output.getvalue()
+        logger.info(f'Cumplimiento anual: {result}')
+        return JsonResponse({'success': True, 'task': 'cumplimiento_anual', 'output': result})
+    except Exception as e:
+        logger.error(f'Error en foto de cumplimiento anual: {e}')
+        return JsonResponse({'success': False, 'error': str(e)}, status=500)
+
+
+@csrf_exempt
+@require_http_methods(["POST", "GET"])
 def trigger_check_trials(request):
     """
     Verifica y procesa empresas con periodo de prueba expirado.

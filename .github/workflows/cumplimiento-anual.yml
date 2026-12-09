@@ -1,0 +1,26 @@
+# GitHub Action: Foto del cumplimiento anual (histórico de las tortas del dashboard)
+# 28-31 de diciembre: guarda el programa del año que termina.
+# Todo enero: actualiza el cierre (lo registrado tarde cuenta hasta el 31 de enero).
+# Hora: 8:30 UTC = 3:30 AM Colombia
+
+name: Cumplimiento Anual
+
+on:
+  schedule:
+    - cron: '30 8 28-31 12 *'
+    - cron: '30 8 * 1 *'
+  workflow_dispatch:  # Permite ejecutarlo a mano desde GitHub
+
+jobs:
+  foto-cumplimiento:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Guardar foto del cumplimiento anual
+        run: |
+          curl -X POST \
+            -H "Authorization: Bearer ${{ secrets.SCHEDULED_TASKS_TOKEN }}" \
+            -H "Content-Type: application/json" \
+            "${{ secrets.APP_URL }}/core/api/scheduled/cumplimiento-anual/" \
+            --fail-with-body \
+            --max-time 600
