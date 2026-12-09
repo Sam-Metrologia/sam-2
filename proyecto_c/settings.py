@@ -141,7 +141,9 @@ if DATABASE_URL:
     DATABASES['default'] = dj_database_url.parse(DATABASE_URL)
     # Configuración optimizada para PostgreSQL
     DATABASES['default']['OPTIONS'] = {
-        'sslmode': 'require',
+        # Producción exige SSL. El CI (Postgres de GitHub Actions) no tiene SSL
+        # y pone DB_SSLMODE=disable; sin esa variable siempre es 'require'.
+        'sslmode': os.environ.get('DB_SSLMODE', 'require'),
         'connect_timeout': 10,
     }
     # Pool de conexiones para mejor performance

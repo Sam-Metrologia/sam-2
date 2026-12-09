@@ -62,6 +62,7 @@ jobs:
       - name: 🔍 Verificar tests discovery
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/test_sam
+          DB_SSLMODE: disable
           DJANGO_SETTINGS_MODULE: proyecto_c.settings
           SECRET_KEY: test-secret-key-for-ci-only
           DEBUG_VALUE: 'False'
@@ -84,6 +85,7 @@ jobs:
       - name: 🗄️ Verificar migraciones
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/test_sam
+          DB_SSLMODE: disable
           DJANGO_SETTINGS_MODULE: proyecto_c.settings
           SECRET_KEY: test-secret-key-for-ci-only
           DEBUG_VALUE: 'False'
@@ -94,6 +96,7 @@ jobs:
       - name: 🧪 Ejecutar tests
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/test_sam
+          DB_SSLMODE: disable
           DJANGO_SETTINGS_MODULE: proyecto_c.settings
           SECRET_KEY: test-secret-key-for-ci-only
           DEBUG_VALUE: 'False'
@@ -176,10 +179,12 @@ jobs:
         with:
           python-version: '3.13'
 
-      - name: 🔒 Verificar dependencias con Safety
+      # Antes corría `safety check` sin instalar la plataforma: revisaba las
+      # librerías del propio Safety (filelock) y nunca las de requirements.txt.
+      - name: 🔒 Verificar dependencias de la plataforma (pip-audit)
         run: |
-          pip install safety
-          safety check --json
+          pip install pip-audit
+          pip-audit -r requirements.txt --desc on
 
       - name: 🔒 Verificar vulnerabilidades con Bandit
         run: |
