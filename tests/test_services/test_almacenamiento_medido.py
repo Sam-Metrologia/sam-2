@@ -140,3 +140,36 @@ class TestMedirPendientes:
         ArchivoMedido.objects.all().delete()
         call_command('medir_almacenamiento', '--limite-segundos', '90')
         assert uso_bytes(empresa) == 3 * 1024
+
+
+@pytest.mark.django_db
+class TestArchivosQueAntesNoSeContaban:
+    """2026-12-10: procedimientos, bajas, préstamos y documentos generales no sumaban."""
+
+    def test_procedimiento_cuenta_para_su_empresa(self, empresa_factory):
+        from core.models import Procedimiento
+        e1, e2 = empresa_factory(), empresa_factory()
+        Procedimiento.objects.create(nombre='P', codigo='PR-1', empresa=e1, documento_pdf=_pdf('proc.pdf', 8))
+        assert (uso_bytes(e1), uso_bytes(e2)) == (8 * 1024, 0)
+
+    def test_baja_cuenta_por_el_equipo(self, empresa_factory):
+        from core.models import BajaEquipo
+        empresa = empresa_factory()
+        eq = _equipo(empresa)
+        BajaEquipo.objects.create(equipo=eq, razon_baja='Dañado', documento_baja=_pdf('baja.pdf', 6))
+        assert uso_bytes(empresa) == 6 * 1024
+
+    def test_documento_general_suma_su_tamano(self, empresa_factory):
+        from core.models import Documento
+        empresa = empresa_factory()
+        Documento.objects.create(nombre_archivo='a.pdf', archivo_s3_path='pdfs/a.pdf',
+                                 tamaño_archivo=5 * 1024, empresa=empresa)
+        assert uso_bytes(empresa) == 5 * 1024
+
+    def test_medir_pendientes_por_empresa_incluye_procedimientos(self, empresa_factory):
+        from core.models import Procedimiento
+        empresa = empresa_factory()
+        Procedimiento.objects.create(nombre='P', codigo='PR-2', empresa=empresa, documento_pdf=_pdf('p.pdf', 4))
+        ArchivoMedido.objects.all().delete()
+        assert medir_pendientes(empresa=empresa)['medidos'] == 1
+        assert uso_bytes(empresa) == 4 * 1024

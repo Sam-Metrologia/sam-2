@@ -18,7 +18,8 @@ from django.core.files.storage import default_storage
 from django.db.models import Q, Sum
 from django.db.models.signals import post_delete, post_save, pre_save
 
-from .models import Calibracion, Comprobacion, Empresa, Equipo, Mantenimiento
+from .models import (BajaEquipo, Calibracion, Comprobacion, Documento, Empresa, Equipo,
+                     Mantenimiento, PrestamoEquipo, Procedimiento)
 from .models.almacenamiento import ArchivoMedido
 
 logger = logging.getLogger(__name__)
@@ -33,11 +34,19 @@ CAMPOS = {
     Mantenimiento: ('documento_mantenimiento', 'documento_externo', 'documento_interno'),
     Comprobacion: ('documento_comprobacion', 'comprobacion_pdf',
                    'documento_externo', 'documento_interno'),
+    # 2026-12-10: antes no se medían (el espacio de cada empresa salía por debajo del real).
+    Procedimiento: ('documento_pdf',),
+    BajaEquipo: ('documento_baja',),
+    PrestamoEquipo: ('documento_prestamo', 'documento_devolucion'),
 }
 NOMBRE_MODELO = {
     Empresa: 'empresa', Equipo: 'equipo', Calibracion: 'calibracion',
     Mantenimiento: 'mantenimiento', Comprobacion: 'comprobacion',
+    Procedimiento: 'procedimiento', BajaEquipo: 'baja', PrestamoEquipo: 'prestamo',
 }
+
+# Modelos que cuelgan directo de la empresa (no de un equipo).
+DE_EMPRESA = (Procedimiento,)
 
 # Los que cuentan para el límite del plan: todos los medidos (decisión de Duvan
 # 2026-12-09; antes no contaban los documentos externos/internos de
@@ -68,6 +77,12 @@ def sincronizar(instance, tamanos=None):
     tamanos = tamanos or {}
     existentes = {a.campo: a for a in ArchivoMedido.objects.filter(modelo=modelo, objeto_id=instance.pk)}
     es_empresa = isinstance(instance, Empresa)
+    if es_empresa:
+        equipo_id, empresa_id = None, instance.pk
+    elif isinstance(instance, DE_EMPRESA):
+        equipo_id, empresa_id = None, instance.empresa_id
+    else:
+        equipo_id, empresa_id = _equipo_id(instance), None
 
     for campo in campos:
         archivo = getattr(instance, campo, None)
@@ -87,8 +102,8 @@ def sincronizar(instance, tamanos=None):
             defaults={
                 'ruta': ruta,
                 'tamano_bytes': tamano,
-                'equipo_id': None if es_empresa else _equipo_id(instance),
-                'empresa_id': instance.pk if es_empresa else None,
+                'equipo_id': equipo_id,
+                'empresa_id': empresa_id,
             },
         )
 
@@ -139,7 +154,9 @@ def uso_bytes(empresa):
     total = ArchivoMedido.objects.filter(
         Q(equipo__empresa=empresa) | Q(empresa=empresa)
     ).filter(contados).aggregate(total=Sum('tamano_bytes'))['total']
-    return total or 0
+    # Documentos generales (services_new.py): no son FileField, guardan su tamaño al subir.
+    documentos = Documento.objects.filter(empresa=empresa).aggregate(total=Sum('tamaño_archivo'))['total']
+    return (total or 0) + (documentos or 0)
 
 
 def medir_pendientes(limite_segundos=None, empresa=None):
@@ -159,11 +176,21 @@ def medir_pendientes(limite_segundos=None, empresa=None):
             for a in ArchivoMedido.objects.filter(modelo=modelo).values('objeto_id', 'campo', 'ruta')
         }
         objetos = clase.objects.all()
+        if clase is Empresa:
+            extra = ()
+        elif clase is Equipo or clase in DE_EMPRESA:
+            extra = ('empresa',)
+        else:
+            extra = ('equipo',)
         if empresa is not None:
-            objetos = objetos.filter(pk=empresa.pk) if clase is Empresa else (
-                objetos.filter(empresa=empresa) if clase is Equipo else objetos.filter(equipo__empresa=empresa))
+            if clase is Empresa:
+                objetos = objetos.filter(pk=empresa.pk)
+            elif clase is Equipo or clase in DE_EMPRESA:
+                objetos = objetos.filter(empresa=empresa)
+            else:
+                objetos = objetos.filter(equipo__empresa=empresa)
         vistos = set()
-        for obj in objetos.only('pk', *campos, *(() if clase in (Empresa, Equipo) else ('equipo',))).iterator():
+        for obj in objetos.only('pk', *campos, *extra).iterator():
             vistos.add(obj.pk)
             for campo in campos:
                 archivo = getattr(obj, campo, None)

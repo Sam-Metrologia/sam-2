@@ -137,3 +137,56 @@ class Command(BaseCommand):
 
         self.stdout.write(f'[RESUMEN] {"Simularía eliminar" if dry_run else "Eliminados"} {total_deleted} archivos expirados')
         self.stdout.write(f'[RESUMEN] Espacio liberado: {total_size / (1024*1024):.2f} MB')
+
+        self.cleanup_orphan_zips(older_than_hours, dry_run)
+
+    def cleanup_orphan_zips(self, older_than_hours, dry_run=False):
+        """
+        Borra los ZIPs de zips/ que ninguna solicitud vigente usa.
+
+        El barrido de arriba solo borra lo que tiene un ZipRequest 'completed'. Si la
+        solicitud falló, se borró a los 7 días o quedó en otro estado, el archivo se
+        quedaba en R2 para siempre (el 2026-12-10 había 47 ZIPs, 1,3 GB, desde marzo).
+        """
+        cutoff_time = timezone.now() - timedelta(hours=older_than_hours)
+        en_uso = set(
+            ZipRequest.objects.filter(status__in=['pending', 'processing', 'completed'])
+            .exclude(file_path__isnull=True).exclude(file_path='')
+            .values_list('file_path', flat=True)
+        )
+        # zips/ (sistema viejo, archivos sueltos) y zip_requests/<id_empresa>/ (process_zip_queue).
+        rutas = []
+        try:
+            _, archivos = default_storage.listdir('zips')
+            rutas += [f'zips/{nombre}' for nombre in archivos]
+        except Exception as e:
+            logger.error(f"No se pudo listar zips/: {e}")
+        try:
+            carpetas, sueltos = default_storage.listdir('zip_requests')
+            rutas += [f'zip_requests/{nombre}' for nombre in sueltos]
+            for carpeta in carpetas:
+                _, archivos = default_storage.listdir(f'zip_requests/{carpeta}')
+                rutas += [f'zip_requests/{carpeta}/{nombre}' for nombre in archivos]
+        except Exception as e:
+            # En local (FileSystemStorage) la carpeta puede no existir todavía.
+            logger.info(f"No se pudo listar zip_requests/: {e}")
+
+        borrados = 0
+        liberado = 0
+        for ruta in rutas:
+            if ruta in en_uso:
+                continue
+            try:
+                if default_storage.get_modified_time(ruta) >= cutoff_time:
+                    continue  # recién creado: puede estar en proceso
+                tamano = default_storage.size(ruta)
+                if not dry_run:
+                    default_storage.delete(ruta)
+                borrados += 1
+                liberado += tamano
+                self.stdout.write(f'{"[SIMULADO] " if dry_run else ""}Huérfano eliminado: {ruta} ({tamano} bytes)')
+            except Exception as e:
+                logger.error(f"Error eliminando ZIP huérfano {ruta}: {e}")
+
+        self.stdout.write(f'[RESUMEN] {"Simularía eliminar" if dry_run else "Eliminados"} {borrados} ZIPs huérfanos')
+        self.stdout.write(f'[RESUMEN] Espacio liberado (huérfanos): {liberado / (1024*1024):.2f} MB')

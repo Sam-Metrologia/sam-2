@@ -280,8 +280,9 @@ def trigger_weekly_overdue(request):
 @require_http_methods(["POST", "GET"])
 def trigger_medir_almacenamiento(request):
     """
-    Mide los archivos sin tamaño anotado (espacio usado). Corte a los 90 s (gunicorn corta a los 120 s):
-    lo que falte sigue en la próxima corrida.
+    Mide los archivos sin tamaño anotado (espacio usado). Corte a los 20 s: antes Render usaba el corte por defecto de 30 s y el worker
+    se caía (WORKER TIMEOUT 2026-12-10). Con gunicorn.conf.py (60 s) se puede subir, una vez confirmado en producción.
+    Lo que falte sigue en la próxima corrida.
     Endpoint: /api/scheduled/medir-almacenamiento/
     """
     if not verify_token(request):
@@ -290,7 +291,7 @@ def trigger_medir_almacenamiento(request):
         from django.core.management import call_command
         from io import StringIO
         output = StringIO()
-        call_command('medir_almacenamiento', '--limite-segundos', '90', stdout=output)
+        call_command('medir_almacenamiento', '--limite-segundos', '20', stdout=output)
         result = output.getvalue()
         logger.info(f'Medir almacenamiento: {result}')
         return JsonResponse({'success': True, 'task': 'medir_almacenamiento', 'output': result})
