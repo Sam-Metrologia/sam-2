@@ -136,6 +136,9 @@ DATABASES = {
 }
 
 # Configuración de base de datos para producción (Render)
+# Los correos de error ocultan DATABASE_URL/REDIS_URL (llevan la clave): core/reporte_errores.py
+DEFAULT_EXCEPTION_REPORTER_FILTER = 'core.reporte_errores.FiltroReporteErrores'
+
 DATABASE_URL = os.environ.get('DATABASE_URL')
 if DATABASE_URL:
     DATABASES['default'] = dj_database_url.parse(DATABASE_URL)
