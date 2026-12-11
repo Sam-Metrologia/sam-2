@@ -159,13 +159,6 @@ class TestArchivosQueAntesNoSeContaban:
         BajaEquipo.objects.create(equipo=eq, razon_baja='Dañado', documento_baja=_pdf('baja.pdf', 6))
         assert uso_bytes(empresa) == 6 * 1024
 
-    def test_documento_general_suma_su_tamano(self, empresa_factory):
-        from core.models import Documento
-        empresa = empresa_factory()
-        Documento.objects.create(nombre_archivo='a.pdf', archivo_s3_path='pdfs/a.pdf',
-                                 tamaño_archivo=5 * 1024, empresa=empresa)
-        assert uso_bytes(empresa) == 5 * 1024
-
     def test_medir_pendientes_por_empresa_incluye_procedimientos(self, empresa_factory):
         from core.models import Procedimiento
         empresa = empresa_factory()

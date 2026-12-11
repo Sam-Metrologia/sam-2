@@ -18,7 +18,7 @@ from django.core.files.storage import default_storage
 from django.db.models import Q, Sum
 from django.db.models.signals import post_delete, post_save, pre_save
 
-from .models import (BajaEquipo, Calibracion, Comprobacion, Documento, Empresa, Equipo,
+from .models import (BajaEquipo, Calibracion, Comprobacion, Empresa, Equipo,
                      Mantenimiento, PrestamoEquipo, Procedimiento)
 from .models.almacenamiento import ArchivoMedido
 
@@ -154,9 +154,11 @@ def uso_bytes(empresa):
     total = ArchivoMedido.objects.filter(
         Q(equipo__empresa=empresa) | Q(empresa=empresa)
     ).filter(contados).aggregate(total=Sum('tamano_bytes'))['total']
-    # Documentos generales (services_new.py): no son FileField, guardan su tamaño al subir.
-    documentos = Documento.objects.filter(empresa=empresa).aggregate(total=Sum('tamaño_archivo'))['total']
-    return (total or 0) + (documentos or 0)
+    # Documentos generales: NO se suman aquí. En la base de producción no existe la
+    # columna core_documento.tamaño_archivo (aunque está en el modelo y en 0001), y
+    # sumarla tumbó el tablero con un 500 el 2026-12-11. Volver a incluirlos solo
+    # después de revisar la tabla real en producción.
+    return total or 0
 
 
 def medir_pendientes(limite_segundos=None, empresa=None):
