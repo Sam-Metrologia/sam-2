@@ -1,0 +1,114 @@
+name: Verificar Backups (alarma y prueba de restauracion)
+
+# Por que existe (2026-12-11):
+# - En nov-2026 el backup diario fallo un mes entero sin que nadie se enterara: el correo de
+#   alarma de daily-backup.yml nunca funciono (falta el secreto EMAIL_USERNAME).
+# - Nunca se habia probado que un backup se pudiera restaurar.
+#
+# Que hace:
+# - Todos los dias, 9:00 AM hora Colombia: falla si el ultimo backup tiene mas de 48 h o pesa
+#   menos de 10 MB. Tambien detecta si GitHub deja de correr daily-backup.yml.
+# - Los lunes, 9:30 AM hora Colombia: descarga el ultimo backup, lo restaura en un Postgres 17
+#   temporal (dentro de GitHub, sin tocar produccion) y cuenta empresas, equipos, calibraciones
+#   y usuarios. Falla si la restauracion da error o si alguna tabla clave queda vacia.
+# OJO: el repositorio es PUBLICO y los registros de Actions se ven: no imprimir datos del backup
+#   (ni lineas del SQL ni errores de psql, que pueden traer correos o nombres de clientes).
+# Cuando falla, GitHub manda su propio correo de "workflow failed" (no usa secretos de correo).
+# Se puede correr a mano desde Actions (workflow_dispatch) eligiendo que revisar.
+
+on:
+  schedule:
+    - cron: '0 14 * * *'    # diario: edad del ultimo backup
+    - cron: '30 14 * * 1'   # lunes: prueba de restauracion completa
+  workflow_dispatch:
+    inputs:
+      restaurar:
+        description: 'Tambien probar la restauracion completa'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+  AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+  AWS_BACKUP_BUCKET: ${{ secrets.AWS_BACKUP_BUCKET }}
+  AWS_S3_REGION_NAME: ${{ secrets.AWS_S3_REGION_NAME }}
+  AWS_S3_ENDPOINT_URL: ${{ secrets.AWS_S3_ENDPOINT_URL }}
+
+jobs:
+  edad-del-backup:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install boto3
+      - name: Revisar que el ultimo backup sea reciente
+        run: python scripts/revisar_backups.py edad --max-horas 48 --min-mb 10
+        # 48 h y no 24-36: GitHub atrasa las tareas programadas varias horas (el backup de las
+        # 3 AM ha corrido entre las 11 AM y las 8 PM), asi que dos backups seguidos pueden
+        # quedar a mas de 36 h sin que haya falla.
+
+  prueba-de-restauracion:
+    if: github.event.schedule == '30 14 * * 1' || (github.event_name == 'workflow_dispatch' && inputs.restaurar)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: prueba
+          POSTGRES_DB: restauracion
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: prueba
+      PGDATABASE: restauracion
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install boto3
+
+      - name: Instalar cliente PostgreSQL 17 (mismo que hace el backup)
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> $GITHUB_PATH
+
+      - name: Descargar el ultimo backup
+        run: |
+          python scripts/revisar_backups.py descargar --destino backup.sql.gz
+          gunzip -t backup.sql.gz
+          gunzip backup.sql.gz
+          tail -n 5 backup.sql | grep -q "PostgreSQL database dump complete" || { echo "ERROR: el backup esta cortado (no termina en 'dump complete')"; exit 1; }
+
+      - name: Crear los usuarios de base que el backup menciona
+        run: |
+          for rol in $(grep -oP '(OWNER TO|GRANT .* TO|FOR ROLE) \K[a-z_][a-z0-9_]*' backup.sql | sort -u); do
+            psql -v ON_ERROR_STOP=1 -q -c "DO \$\$BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '$rol') THEN CREATE ROLE \"$rol\"; END IF; END\$\$;"
+          done
+
+      - name: Restaurar el backup en la base temporal
+        run: |
+          psql -v ON_ERROR_STOP=1 -q -f backup.sql > restauracion.log 2>&1 || { echo "ERROR: la restauracion fallo ($(grep -c '^psql:.*ERROR' restauracion.log) errores). No se muestra el detalle porque el repositorio es publico."; exit 1; }
+
+      - name: Revisar que los datos esten
+        run: |
+          fallo=0
+          for tabla in core_empresa core_equipo core_calibracion core_customuser; do
+            n=$(psql -tA -c "SELECT count(*) FROM $tabla")
+            if [ "$n" -lt 1 ]; then echo "ERROR: $tabla quedo vacia"; fallo=1; else echo "$tabla: con datos"; fi
+          done
+          exit $fallo
